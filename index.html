@@ -212,6 +212,8 @@ const DM = (function(){
         case 'mm_admin_corregir':{const p=P0.find(y=>y.id===a.p_player);Object.assign(p,{nombre:a.p_nombre,pais:a.p_pais,codigo:a.p_codigo,bandera:a.p_bandera,continente:a.p_continente});r={ok:true};break}
         case 'mm_admin_pins':r={ok:true,pins:P0.slice(0,5).map(p=>({id:p.id,nombre:p.nombre,pais:p.pais,pin:String(1000+az(9000))}))};break;
         case 'mm_admin_fecha':M.filter(x=>x.fase===a.p_fase&&(a.p_fecha_n==null||x.fecha_n===a.p_fecha_n)).forEach(x=>x.fecha=a.p_fecha);break;
+        case 'mm_admin_resetear':{const n=M.filter(x=>x.estado!=='pendiente').length,np=Object.keys(ST.picks).length;if(a.p_confirma==null){r={ok:true,previa:true,resultados:n,pronosticos:np};break}if(a.p_confirma!=='RESETEAR'){r={ok:false,error:'Para confirmar hay que escribir RESETEAR'};break}
+          M.forEach(x=>{Object.assign(x,{estado:'pendiente',ganador_id:null,empate:false,margen:null,a_score:null,b_score:null,cargado_por:null,confirmado_por:null,cerrado:false});if(x.fase!=='G'){x.a_id=null;x.b_id=null}});ST.picks={};r={ok:true,resultados:n,pronosticos:np};break}
         case 'mm_admin_cerrar':M.filter(x=>x.fase===a.p_fase&&(a.p_fecha_n==null||x.fecha_n===a.p_fecha_n)).forEach(x=>x.cerrado=a.p_cerrado);break;
       }
       return Promise.resolve(JSON.parse(JSON.stringify(r)))}
@@ -708,7 +710,7 @@ function festejoSonido(cod,n){pararSonido();aplausos(n===1?7:5,.55);if(n===1&&HI
 function cerrarFestejo(){pararSonido();const d=$('festejo');if(d)d.remove()}
 // al entrar, si sos uno de los premiados y todavía no viste tu festejo: aparece solo (el sonido arranca con un toque, los celulares no dejan sonar sin tocar)
 function chequearFestejo(){if(S._festejoVisto||$('festejo'))return;const x=miPremio();if(!x)return;S._festejoVisto=true;
-  const k='mm_fest_'+x.p.id+'_'+x.c.l+'_'+x.n;let visto=false;try{visto=localStorage.getItem(k)==='1';localStorage.setItem(k,'1')}catch(e){}
+  const rs=S.cfg&&S.cfg.reset&&S.cfg.reset.n,k='mm_fest_'+x.p.id+'_'+x.c.l+'_'+x.n+(rs?'_r'+rs:'');let visto=false;try{visto=localStorage.getItem(k)==='1';localStorage.setItem(k,'1')}catch(e){}
   if(!visto)festejo(x.p.id,x.c.l,x.n,true)}
 
 /* ---------- placa para compartir (imagen 1080x1920 para WhatsApp / historias) ---------- */
@@ -780,7 +782,8 @@ function adminHTML(){
    <label class="l">País (editable, por si no está en la lista)</label><input class="in" id="rpp" placeholder="Ej. Chile">
    <div class="row"><div style="flex:1"><label class="l">Código (3 letras)</label><input class="in" id="rpc" maxlength="3" placeholder="CHI"></div><div style="flex:1"><label class="l">Bandera</label><input class="in" id="rpb" placeholder="🇨🇱" oninput="prevBandera()"> <div class="sub2" style="margin-top:4px">Se ve así: <span id="rpv" style="font-size:20px"></span></div></div></div>
    <label class="l">Continente</label><select class="in" id="rpk">${['Europa','América','África','Asia','Oceanía'].map(c=>`<option>${c}</option>`).join('')}</select>
-   <div class="sub2" style="margin:8px 0 4px">✏ <b>Corregir datos</b> cambia nombre, país, código, bandera o continente del jugador elegido <b>sin tocar su PIN ni sus pronósticos</b>. 🔁 <b>Reemplazar</b> es para cuando se baja y entra otro (PIN nuevo, pronósticos borrados).</div><div class="row" style="margin-top:8px"><button class="btn sm gris" onclick="traerDatos()">📥 Traer datos actuales</button><button class="btn sm" onclick="corregir()">✏ Corregir datos</button><button class="btn sm" onclick="reemplazar()">🔁 Reemplazar</button></div><div id="rpout"></div></details>`;
+   <div class="sub2" style="margin:8px 0 4px">✏ <b>Corregir datos</b> cambia nombre, país, código, bandera o continente del jugador elegido <b>sin tocar su PIN ni sus pronósticos</b>. 🔁 <b>Reemplazar</b> es para cuando se baja y entra otro (PIN nuevo, pronósticos borrados).</div><div class="row" style="margin-top:8px"><button class="btn sm gris" onclick="traerDatos()">📥 Traer datos actuales</button><button class="btn sm" onclick="corregir()">✏ Corregir datos</button><button class="btn sm" onclick="reemplazar()">🔁 Reemplazar</button></div><div id="rpout"></div></details>`+
+  (Date.now()<PRUEBA_HASTA?`<details style="margin-top:10px"><summary><b>🔄 Resetear y volver a empezar</b> <span class="tag warn">solo pruebas</span></summary><div class="sub2" style="margin:6px 0">Para después de una prueba: borra <b>todos los resultados</b> (zonas y copas), el <b>cuadro de copas</b>, <b>todos los pronósticos</b> y los <b>desempates</b>, y reabre los pronósticos cerrados.<br>NO toca: los jugadores, <b>el sorteo</b> (cada uno sigue en su zona), <b>los PINs</b>, la clave ni los horarios.<br>Disponible hasta el 9/12 inclusive; desde el 10/12 se bloquea solo.</div><div class="row"><button class="btn sm" style="background:#b3261e" onclick="resetear()">🔄 Resetear y volver a empezar</button></div></details>`:'');
 }
 /* ---- banderas: las de Inglaterra/Escocia/Gales no se ven como emoji en muchos aparatos, se dibujan ---- */
 const FSVG={gbeng:"<rect width='30' height='20' fill='#fff' stroke='#bbb' stroke-width='.6'/><rect x='13' width='4' height='20' fill='#c8102e'/><rect y='8' width='30' height='4' fill='#c8102e'/>",
@@ -904,6 +907,13 @@ function sortear(){
   $('srt').innerHTML=`<div class="sub2" style="margin:8px 0">Vista previa del sorteo:</div>`+G.map((l,gi)=>`<div style="margin:4px 0"><b>${String.fromCharCode(65+gi)}</b> ${asig.filter(a=>a.grupo===String.fromCharCode(65+gi)).map(a=>S.by[a.player].fh+' '+S.by[a.player].codigo).join(' · ')}</div>`).join('')+`<div class="row" style="margin-top:8px"><button class="btn sm" onclick="guardarSorteo()">✔ Confirmar y guardar</button><button class="btn sm gris" onclick="sortear()">Otro sorteo</button></div>`;
 }
 async function guardarSorteo(){if(!confirm('Se arman los 96 partidos de grupos con este sorteo. ¿Confirmás?'))return;const r=await rpc('mm_admin_sorteo',{p_apin:S.admin,p_asig:window._asig});if(!r.ok){alert(r.error);return}toast('✔ Sorteo guardado');await cargar(true)}
+async function resetear(){const v=await rpc('mm_admin_resetear',{p_apin:S.admin,p_confirma:null});if(!v.ok){alert(v.error);return}
+  if(!v.resultados&&!v.pronosticos){alert('No hay nada para borrar: no hay resultados ni pronósticos cargados.');return}
+  if(!confirm(`Se van a BORRAR:\n• ${v.resultados} resultados (zonas y copas)\n• ${v.pronosticos} pronósticos\n\nSe mantienen los jugadores, el sorteo y los PINs.\n¿Seguir?`))return;
+  const w=prompt('Para confirmar escribí RESETEAR (en mayúsculas):');if(w==null)return;
+  if(w.trim()!=='RESETEAR'){alert('No se borró nada: había que escribir RESETEAR.');return}
+  const r=await rpc('mm_admin_resetear',{p_apin:S.admin,p_confirma:'RESETEAR'});if(!r.ok){alert(r.error);return}
+  toast(`Listo: se borraron ${r.resultados} resultados y ${r.pronosticos} pronósticos`);await cargar(true)}
 async function genPins(todos){if(todos&&!confirm('Esto INVALIDA los PIN actuales de todos. ¿Seguro?'))return;const r=await rpc('mm_admin_pins',{p_apin:S.admin,p_todos:todos});if(!r.ok){alert(r.error);return}
   window._pins=r.pins;const url=location.href.split('#')[0].split('?')[0];
   $('pins').innerHTML=r.pins.length?`<div class="row" style="margin:8px 0"><button class="btn sm" onclick="copiarPins()">📋 Copiar todos</button><button class="btn sm gris" onclick="csvPins()">⬇ Excel (CSV)</button></div>`+r.pins.map(x=>`<div class="row sb" style="border-top:1px solid var(--bd);padding:6px 0"><span>${(S.by[x.id]||{}).fh||''} ${esc(x.nombre)}</span><span><b style="letter-spacing:.15em">${x.pin}</b> <a class="btn sm gris" style="text-decoration:none" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msgPin(x,url))}">WhatsApp</a></span></div>`).join(''):'<div class="sub2">Todos ya tienen PIN.</div>'}
