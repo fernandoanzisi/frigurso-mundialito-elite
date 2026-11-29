@@ -189,9 +189,16 @@ const DM = (function(){
   sorteo();
   const ok={ok:true};
   return {
-    rest(t){return Promise.resolve(JSON.parse(JSON.stringify(t==='mm_players'?P0:t==='mm_matches'?M.slice().sort((a,b)=>a.id-b.id):[{clave:'torneo',valor:{nombre:'Mundialito Match Play Elite 2026'}}])))},
+    rest(t){return Promise.resolve(JSON.parse(JSON.stringify(t==='mm_players'?P0:t==='mm_matches'?M.slice().sort((a,b)=>a.id-b.id):[{clave:'torneo',valor:{nombre:'Mundialito Match Play Elite 2026'}},{clave:'bloqueo_resultados',valor:ST.bloq!==false}])))},
     rpc(fn,a){const m=M.find(x=>x.id===a.p_match);let r=ok;
+      if(['mm_cargar_marcador','mm_confirmar'].includes(fn)&&ST.bloq!==false)return Promise.resolve({ok:false,bloqueado:true,error:'🔒 Los resultados los carga la organización'});
       switch(fn){
+        case 'mm_admin_bloqueo':ST.bloq=!!a.p_bloquear;r={ok:true,bloqueado:ST.bloq};break;
+        case 'mm_admin_marcador2':{if(!m||!m.a_id||!m.b_id){r={ok:false,error:'El partido todavía no tiene los dos jugadores'};break}
+          if(m.estado==='confirmado'&&m.a_score===a.p_a&&m.b_score===a.p_b){r={ok:true,igual:true};break}
+          const hay=m.estado+':'+(m.a_score??'')+':'+(m.b_score??'');
+          if(!a.p_forzar&&a.p_antes!=null&&a.p_antes!==hay){r={ok:false,conflicto:true,error:'Este partido cambió mientras lo cargabas',actual:{estado:m.estado,a:m.a_score,b:m.b_score,cuando:m.cargado_en,nota:m.nota,cargado_por:m.cargado_por}};break}
+          return DM.rpc('mm_admin_marcador',a)}
         case 'mm_ranking':r=[];break;
         case 'mm_mis_picks':r={ok:true,picks:ST.picks};break;
         case 'mm_mis_picks2':r={ok:true,picks:Object.fromEntries(Object.entries(ST.picks).map(([k,v])=>[k,typeof v==='object'?v:{pick:v}]))};break;
@@ -202,7 +209,7 @@ const DM = (function(){
         case 'mm_cargar_marcador':case 'mm_admin_marcador':{const md=(ST.modo||'hoyos'),d=md==='hoyos'?a.p_a-a.p_b:a.p_b-a.p_a;if(md==='hoyos'&&(a.p_a<0||a.p_b<0||a.p_a+a.p_b>9)){r={ok:false,error:'Se juegan 9 hoyos: entre los dos no pueden ganar más de 9'};break}
           if(d===0&&m.fase!=='G'){r={ok:false,error:'En eliminatorias no puede haber empate: se define con hoyos extra'};break}
           m.cargado_en=new Date().toISOString();m.a_score=a.p_a;m.b_score=a.p_b;m.empate=d===0;m.ganador_id=d===0?null:(d>0?m.a_id:m.b_id);m.margen=Math.abs(d);
-          if(fn==='mm_admin_marcador'){m.estado='confirmado';m.confirmado_por=0;avanzar()}else{m.estado='cargado';m.cargado_por=a.p_player}break}
+          if(fn==='mm_admin_marcador'){m.estado='confirmado';m.confirmado_por=0;m.nota='Cargado por la organización';avanzar()}else{m.estado='cargado';m.cargado_por=a.p_player}break}
         case 'mm_admin_modo':ST.modo=a.p_modo;break;
         case 'mm_confirmar':m.estado=a.p_ok?'confirmado':'disputado';avanzar();break;
         case 'mm_admin_resultado':m.estado='confirmado';m.empate=!!a.p_empate;m.ganador_id=a.p_empate?null:a.p_ganador;m.margen=a.p_margen||0;avanzar();break;
@@ -319,7 +326,7 @@ function pintar(){
   $('yo').textContent=S.ses?(S.ses.id?(S.by[S.ses.id]?S.by[S.ses.id].bandera+' '+S.by[S.ses.id].nombre.split(' ')[0]:'Yo'):'👀 Espectador'):'';
   pintarBarra();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
-  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();
+  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones,cargar:vCargar}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();
 }
 function go(t){S.tab=t;pintar();window.scrollTo(0,0)}
 function selRonda(){const r=RONDAS[S.ri];return `<div class="selr"><button onclick="rondaMas(-1)">‹</button><div class="mid">${esc(r.t)} ▾</div><button onclick="rondaMas(1)">›</button></div>`}
@@ -398,7 +405,8 @@ function detalle(id){
   if(m.estado==='cargado')h+=`<div class="msg">Resultado cargado por ${esc((S.by[m.cargado_por]||{}).nombre||'un jugador')}. Falta que lo confirme el rival.</div>`;
   if(m.estado==='disputado')h+='<div class="msg bad">El rival no está de acuerdo. La organización lo resuelve.</div>';
   if(m.estado==='confirmado')h+='<div class="msg ok">Resultado confirmado ✔</div>';
-  if(soyDe(m)&&m.a_id&&m.b_id){
+  if(soyDe(m)&&m.a_id&&m.b_id&&bloq()&&m.estado!=='confirmado')h+='<div class="msg">🔒 Los resultados los carga la organización. Avisales el marcador al terminar.</div>';
+  if(soyDe(m)&&m.a_id&&m.b_id&&!bloq()){
     if(['pendiente','disputado'].includes(m.estado))h+=`<button class="btn full" onclick="formRes(${id})">Cargar resultado</button>`;
     if(m.estado==='cargado'&&m.cargado_por===S.ses.id)h+=`<button class="btn full gris" onclick="formRes(${id})">✏ Me equivoqué: corregir mi resultado</button>`;
     if(m.estado==='cargado'&&m.cargado_por!==S.ses.id)h+=`<div class="row"><button class="btn" style="flex:1" onclick="conf(${id},true)">✔ Confirmar</button><button class="btn gris" style="flex:1" onclick="conf(${id},false)">No estoy de acuerdo</button></div>`;
@@ -414,7 +422,7 @@ function cerrar(){if(typeof _ytP!=='undefined'&&_ytP){try{_ytP.destroy()}catch(e
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')cerrar()});
 
 function formRes(id,adm){
-  const m=S.mby[id],A=lado(m,'a'),Bq=lado(m,'b'),g=modo()==='golpes';window._fr={id,adm,a:m.a_score!=null?m.a_score:0,b:m.b_score!=null?m.b_score:0};
+  const m=S.mby[id],A=lado(m,'a'),Bq=lado(m,'b'),g=modo()==='golpes';window._fr={id,adm,antes:huella(m),a:m.a_score!=null?m.a_score:0,b:m.b_score!=null?m.b_score:0};
   const col=(k,L)=>`<div style="flex:1;text-align:center"><span style="font-size:30px">${L.fl}</span><div><b>${esc(L.cd)}</b></div><div class="sub2">${esc(L.nm)}</div>
     <div class="row" style="justify-content:center;gap:4px;margin-top:8px;flex-wrap:nowrap"><button class="btn gris" style="padding:8px 12px;font-size:20px;min-width:40px" onclick="stp('${k}',-1)">−</button><b id="sc${k}" style="font-size:30px;min-width:40px;text-align:center">0</b><button class="btn" style="padding:8px 12px;font-size:20px;min-width:40px" onclick="stp('${k}',1)">+</button></div></div>`;
   abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>Resultado del partido</h3><div class="sub2">${esc(lbl(m))} · ${g?'anotá los <b>golpes</b> de cada uno (ej. −10 y −8: gana el que tiene menos)':'anotá los <b>hoyos ganados</b> por cada uno (se juegan 9 hoyos: entre los dos suman 9 como máximo, los empatados no cuentan)'}</div>
@@ -431,11 +439,76 @@ function frCalc(){const m=S.mby[_fr.id],A=lado(m,'a'),Bq=lado(m,'b'),g=modo()===
   const d=g?_fr.b-_fr.a:_fr.a-_fr.b;$('frres').innerHTML=d===0?'Queda <b>empate</b>':'Gana <b>'+esc(d>0?A.cd:Bq.cd)+'</b> por '+Math.abs(d)+(g?' golpe(s)':' hoyo(s)')}
 async function enviarRes(){
   const f=_fr;
-  try{const r=f.adm?await rpc('mm_admin_marcador',{p_apin:S.admin,p_match:f.id,p_a:f.a,p_b:f.b}):await rpc('mm_cargar_marcador',{p_player:S.ses.id,p_pin:S.ses.pin,p_match:f.id,p_a:f.a,p_b:f.b});
-    if(!r.ok){$('frerr').textContent=r.error;return}cerrar();toast(f.adm?'✔ Guardado':'✔ Enviado: falta que lo confirme tu rival');await cargar(true)}catch(e){$('frerr').textContent='Sin conexión'}
+  if(f.adm)return admGuardar(f.id,f.a,f.b,f.antes,false,$('frerr'));
+  try{const r=await rpc('mm_cargar_marcador',{p_player:S.ses.id,p_pin:S.ses.pin,p_match:f.id,p_a:f.a,p_b:f.b});
+    if(!r.ok){$('frerr').textContent=r.error;if(r.bloqueado)cargar(true);return}cerrar();toast(f.adm?'✔ Guardado':'✔ Enviado: falta que lo confirme tu rival');await cargar(true)}catch(e){$('frerr').textContent='Sin conexión'}
 }
-async function conf(id,ok){try{const r=await rpc('mm_confirmar',{p_player:S.ses.id,p_pin:S.ses.pin,p_match:id,p_ok:ok});if(!r.ok){toast(r.error);return}cerrar();toast(ok?'✔ Confirmado':'Marcado en disputa');await cargar(true)}catch(e){toast('Sin conexión')}}
+async function conf(id,ok){try{const r=await rpc('mm_confirmar',{p_player:S.ses.id,p_pin:S.ses.pin,p_match:id,p_ok:ok});if(!r.ok){toast(r.error);if(r.bloqueado){cerrar();cargar(true)}return}cerrar();toast(ok?'✔ Confirmado':'Marcado en disputa');await cargar(true)}catch(e){toast('Sin conexión')}}
 async function anular(id){if(!confirm('¿Anular el resultado de este partido?'))return;const r=await rpc('mm_admin_anular',{p_apin:S.admin,p_match:id});if(!r.ok){alert(r.error);return}cerrar();toast('Anulado');await cargar(true)}
+
+/* ========================= bloqueo de resultados + carga de la organización (sin pisarse) ========================= */
+// mm_config 'bloqueo_resultados' = true → solo la organización carga (el servidor rechaza a los jugadores)
+function bloq(){return !!(S.cfg&&S.cfg.bloqueo_resultados===true)}
+// lo que había en el partido cuando se abrió la pantalla: si otro guarda en el medio, el servidor avisa en vez de pisar
+function huella(m){return m.estado+':'+(m.a_score??'')+':'+(m.b_score??'')}
+function hora(t){return t?new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):''}
+async function admGuardar(id,a,b,antes,forzar,errEl){
+  const err=t=>{if(errEl)errEl.textContent=t;else toast(t)};
+  try{const r=await rpc('mm_admin_marcador2',{p_apin:S.admin,p_match:id,p_a:a,p_b:b,p_antes:antes,p_forzar:!!forzar});
+    if(r&&r.conflicto){await cargar(true);verConflicto(id,a,b,r.actual);return false}
+    if(!r||!r.ok){err((r&&r.error)||'No se pudo guardar');return false}
+    if(S.lc)delete S.lc[id];
+    cerrar();toast(r.igual?'✔ Ya estaba cargado así':'✔ Guardado');await cargar(true);pintar();return true
+  }catch(e){err('Sin conexión: NO se guardó, probá de nuevo');return false}
+}
+function verConflicto(id,a,b,act){
+  const m=S.mby[id],A=lado(m,'a'),Bq=lado(m,'b'),hayRes=act.a!=null&&act.b!=null;
+  const quien=act.estado==='confirmado'?(act.nota||'Confirmado'):act.estado==='cargado'?'Cargado por '+((S.by[act.cargado_por]||{}).nombre||'un jugador')+', sin confirmar':act.estado==='disputado'?'En disputa':'Lo anularon';
+  const h2=act.estado+':'+(act.a??'')+':'+(act.b??'');
+  abrirSheet(`<button class="x" onclick="lcDejar(${id})">✕</button><h3>⚠ Este partido ya tiene resultado</h3><div class="sub2">${esc(lbl(m))}</div>
+  <div class="msg bad" style="margin:10px 0">Mientras lo cargabas, alguien guardó otra cosa. No se pisó nada: elegí cuál queda.</div>
+  <div class="card" style="margin:8px 0"><div class="sub2">AHORA TIENE</div><b style="font-size:20px">${hayRes?esc(A.cd+' '+act.a+' – '+act.b+' '+Bq.cd):'Sin resultado'}</b><div class="sub2">${esc(quien)}${act.cuando&&hayRes?' · '+hora(act.cuando):''}</div></div>
+  <div class="card" style="margin:8px 0"><div class="sub2">VOS QUERÍAS PONER</div><b style="font-size:20px">${esc(A.cd+' '+a+' – '+b+' '+Bq.cd)}</b></div>
+  <div class="row"><button class="btn gris" style="flex:1" onclick="lcDejar(${id})">${hayRes?'Dejar el que estaba':'Cancelar'}</button><button class="btn" style="flex:1" onclick="admGuardar(${id},${a},${b},'${h2}',false)">${hayRes?'Reemplazar por el mío':'Guardar el mío'}</button></div>`);
+}
+function lcDejar(id){if(S.lc)delete S.lc[id];cerrar();pintar()}
+async function adBloqueo(v){
+  if(!confirm(v?'¿BLOQUEAR la carga de resultados?\n\nSolo la organización va a poder cargar. Los jugadores ven todo, pero no cargan ni confirman.':'¿DESBLOQUEAR la carga de resultados?\n\nLos jugadores van a poder cargar el resultado de su partido y el rival confirmarlo.'))return;
+  try{const r=await rpc('mm_admin_bloqueo',{p_apin:S.admin,p_bloquear:v});if(!r.ok){alert(r.error);return}toast(v?'🔒 Resultados bloqueados':'🔓 Resultados desbloqueados');await cargar(true);pintar()}catch(e){alert('Sin conexión')}
+}
+function bloqHTML(){const b=bloq(),falta=S.matches.filter(m=>m.a_id&&m.b_id&&m.estado!=='confirmado').length;
+  return `<details open style="margin-top:10px"><summary><b>🔒 Carga de resultados</b> <span class="tag ${b?'red':'ok'}">${b?'BLOQUEADA · solo organización':'ABIERTA · jugadores'}</span></summary>
+   <div class="sub2" style="margin:6px 0">${b?'Los jugadores <b>no</b> pueden cargar, corregir ni confirmar resultados: los carga la organización.':'Cada jugador carga el resultado de su partido y el rival lo confirma.'}</div>
+   <div class="row">${b?'<button class="btn sm gris" onclick="adBloqueo(false)">🔓 Desbloquear (que carguen los jugadores)</button>':'<button class="btn sm" onclick="adBloqueo(true)">🔒 Bloquear (solo organización)</button>'}</div>
+   <button class="btn full" style="margin-top:8px" onclick="go('cargar')">📝 Cargar resultados${falta?' · faltan '+falta:''}</button></details>`}
+function lcSet(id,k,v,antes){S.lc=S.lc||{};const m=S.mby[id];const e=S.lc[id]||(S.lc[id]={antes,a:m.a_score,b:m.b_score});e[k]=v===''?null:Math.trunc(+v)}
+function lcGuardar(id){const m=S.mby[id],e=(S.lc||{})[id];
+  const a=e?e.a:m.a_score,b=e?e.b:m.b_score;
+  if(a==null||b==null||isNaN(a)||isNaN(b)){toast('Poné el marcador de los dos');return}
+  if(modo()==='hoyos'&&(a<0||b<0||a+b>HOYOS)){toast('Se juegan '+HOYOS+' hoyos: entre los dos suman '+HOYOS+' como máximo');return}
+  if(m.fase!=='G'&&a===b){toast('En las copas no hay empate (hoyo extra)');return}
+  admGuardar(id,a,b,e?e.antes:huella(m),false,null)}
+function lcFila(m){const A=lado(m,'a'),Bq=lado(m,'b'),e=(S.lc||{})[m.id],hu=huella(m);
+  const va=e?(e.a??''):(m.a_score??''),vb=e?(e.b??''):(m.b_score??'');
+  const inp=k=>`<input class="in" type="number" inputmode="numeric" min="0" max="${modo()==='hoyos'?HOYOS:80}" style="width:46px;padding:9px 2px;text-align:center;font-weight:800;font-size:17px" value="${k==='a'?va:vb}" oninput="lcSet(${m.id},'${k}',this.value,'${hu}')">`;
+  const nm=(L,al)=>`<div style="flex:1;min-width:0;text-align:${al};cursor:pointer" onclick="detalle(${m.id})"><b>${L.fl} ${esc(L.cd)}</b><div class="sub2" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(L.nm)}</div></div>`;
+  const est=m.estado==='cargado'?`<span class="tag warn">Lo cargó ${esc((S.by[m.cargado_por]||{}).nombre||'un jugador')} · tocá ✔ para confirmarlo o corregilo</span>`:m.estado==='disputado'?'<span class="tag bad">En disputa</span>':m.estado==='confirmado'?`<span class="tag ok">✔ Cargado${m.cargado_en?' '+hora(m.cargado_en):''}</span>`:'';
+  return `<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div style="display:flex;align-items:center;gap:5px">${nm(A,'right')}${inp('a')}<span>–</span>${inp('b')}${nm(Bq,'left')}<button class="btn sm ${m.estado==='confirmado'?'gris':''}" style="min-width:40px;font-size:16px" onclick="lcGuardar(${m.id})">${m.estado==='confirmado'?'✏':'✔'}</button></div>${est||e?`<div style="text-align:center;margin-top:4px">${est}${e?' <span class="tag warn">sin guardar</span>':''}</div>`:''}</div>`}
+function vCargar(){
+  if(!S.admin)return `<div class="card"><div class="msg">Esta pantalla es solo para la organización.</div><button class="btn sec full" onclick="adminLogin()">🔐 Entrar como organización</button></div>`;
+  if(S.lcR==null)S.lcR=S.ri;const r=RONDAS[S.lcR],ms=delRonda(r).filter(m=>m.a_id&&m.b_id);
+  const sel=`<select class="in" onchange="S.lcR=+this.value;pintar()">${RONDAS.map((x,i)=>{const n=delRonda(x).filter(m=>m.a_id&&m.b_id&&m.estado!=='confirmado').length;return `<option value="${i}" ${i===S.lcR?'selected':''}>${esc(x.t)}${n?' · faltan '+n:''}</option>`}).join('')}</select>`;
+  const grupo=l=>{const k={};l.forEach(m=>{const g=m.fase==='G'?'Zona '+m.grupo:((copaDe(m.copa)||{}).i||'')+' Copa '+((copaDe(m.copa)||{}).k||'')+' · '+FASE_N[m.fase];(k[g]=k[g]||[]).push(m)});
+    return Object.keys(k).map(g=>`<div class="card"><div class="meta"><b>${esc(g)}</b></div>${k[g].map(lcFila).join('')}</div>`).join('')};
+  const conf=ms.filter(m=>['cargado','disputado'].includes(m.estado)),sin=ms.filter(m=>m.estado==='pendiente'),ya=ms.filter(m=>m.estado==='confirmado');
+  let h=`<div class="row sb" style="margin:12px 12px 0"><button class="btn gris sm" onclick="go('mas')">‹ Organización</button><span class="tag ${bloq()?'red':'ok'}">${bloq()?'🔒 Solo organización':'🔓 Cargan los jugadores'}</span></div>
+  <h2 class="sec">📝 Cargar resultados</h2><div class="card"><div class="sub2" style="margin-bottom:6px">${modo()==='golpes'?'Anotá los <b>golpes</b> de cada uno (gana el que tiene menos).':'Anotá los <b>hoyos ganados</b> por cada uno (9 hoyos: entre los dos suman 9 como máximo).'} Tocá <b>✔</b> para guardar cada partido. Si otro ya lo cargó distinto, te avisa y elegís cuál queda.</div>${sel}</div>`;
+  if(!ms.length)return h+'<div class="msg">Todavía no hay partidos con los dos jugadores definidos en esta ronda.</div>';
+  if(conf.length)h+=`<h2 class="sec">⏳ Cargados por jugadores · ${conf.length}</h2>`+grupo(conf);
+  h+=`<h2 class="sec">Sin resultado · ${sin.length}</h2>`+(sin.length?grupo(sin):'<div class="msg ok">✔ Todos los partidos de esta ronda tienen resultado.</div>');
+  if(ya.length)h+=`<h2 class="sec">✔ Ya cargados · ${ya.length}</h2>`+grupo(ya);
+  return h+'<div style="height:30px"></div>';
+}
 
 
 /* ========================= EN VIVO ========================= */
@@ -588,7 +661,7 @@ function vTorneo(){
   if(S.ses&&S.ses.id){
     const mios=S.matches.filter(m=>soyDe(m)&&m.estado!=='confirmado').sort((a,b)=>a.id-b.id);
     h+='<h2 class="sec">Mis partidos</h2>';
-    h+=mios.length?mios.map(m=>{const r=rival(m);const acc=['pendiente','disputado'].includes(m.estado)?`<button class="btn sm" onclick="event.stopPropagation();formRes(${m.id})">Cargar resultado</button>`:(m.cargado_por!==S.ses.id?`<button class="btn sm" onclick="event.stopPropagation();detalle(${m.id})">Confirmar resultado</button>`:'<span class="tag warn">Esperando a tu rival</span>');
+    h+=mios.length?mios.map(m=>{const r=rival(m);const acc=bloq()?'<span class="tag">🔒 Lo carga la organización</span>':['pendiente','disputado'].includes(m.estado)?`<button class="btn sm" onclick="event.stopPropagation();formRes(${m.id})">Cargar resultado</button>`:(m.cargado_por!==S.ses.id?`<button class="btn sm" onclick="event.stopPropagation();detalle(${m.id})">Confirmar resultado</button>`:'<span class="tag warn">Esperando a tu rival</span>');
       return `<div class="card" onclick="detalle(${m.id})"><div class="meta"><span>${esc(lbl(m))}</span><span>${esc(fechaTxt(m))}</span></div><div class="row sb"><div><b style="font-size:16px">vs ${r?r.fh+' '+esc(r.nombre):esc(slotTxt(m.a_id===S.ses.id?m.slot_b:m.slot_a))}</b><div class="sub2">${r?esc(r.pais):'Rival por definir'}</div></div>${m.a_id&&m.b_id?acc:''}</div></div>`}).join(''):'<div class="msg ok">No tenés partidos pendientes ahora. ¡Atento a la próxima ronda!</div>';
   }
   if(hayCampeon())h+=`<div onclick="go('campeones')" style="margin:12px;border-radius:16px;padding:16px;background:linear-gradient(135deg,#3a2a00,#c99a1a 60%,#ffe27a);color:#1b1300;cursor:pointer;box-shadow:0 6px 22px rgba(201,154,26,.4)"><div style="font-size:12px;letter-spacing:.14em;font-weight:900;color:#fff3c4">🏆 SALÓN DE CAMPEONES</div><div style="font-size:19px;font-weight:900;margin:4px 0 8px;color:#fff">¡Felicitaciones, campeones!</div><div style="display:flex;gap:6px">${COPAS.filter(c=>podio(c.l)).map(c=>{const p=S.by[podio(c.l)[1]];return `<div style="flex:1;min-width:0;background:rgba(255,255,255,.85);border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:18px">${c.i}</div><div style="font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nombre)}</div><div style="font-size:10px">${esc(p.pais)}</div></div>`}).join('')}</div><div style="text-align:right;font-weight:900;margin-top:8px;color:#fff">Ver podios y festejos ›</div></div>`;
@@ -744,7 +817,7 @@ function vMas(){
   let h=`<div class="card">${yo?`<div class="row"><span style="font-size:40px">${yo.fh}</span><div><b style="font-size:17px">${esc(yo.nombre)}</b><div class="sub2">${esc(yo.pais)} · ${esc(yo.continente)}${yo.grupo?' · Grupo '+yo.grupo:''}</div></div></div>`:'<b>Estás mirando como espectador</b>'}<div class="row" style="margin-top:12px"><button class="btn gris sm" onclick="salir()">${yo?'Cerrar sesión':'Entrar con mi nombre'}</button><button class="btn gris sm" onclick="compartir()">Compartir la app</button></div></div>`;
   h+=`<button class="btn full" style="margin:4px 12px 0;width:calc(100% - 24px);background:linear-gradient(135deg,#c99a1a,#ffe27a);color:#1b1300" onclick="go('campeones')">🏆 Salón de Campeones</button>`;
   h+=`<h2 class="sec">Participantes por continente</h2>`+['Europa','América','África','Asia','Oceanía'].map(c=>{const l=S.players.filter(p=>p.continente===c);return `<details class="card"><summary style="font-weight:800;cursor:pointer">${c} <span class="sub2">· ${l.length}</span></summary><div class="list" style="margin-top:8px">${l.map(p=>`<div class="it"><span class="fl">${p.fh}</span><div class="g"><b>${esc(p.nombre)}</b><span>${esc(p.pais)}${p.grupo?' · Grupo '+p.grupo:''}</span></div></div>`).join('')}</div></details>`}).join('');
-  h+=`<h2 class="sec">Reglamento</h2><div class="card sub2" style="color:var(--tx)"><b>Sede:</b> Cancha de Golf de Navarro.<br><b>Sorteo:</b> viernes 27 de noviembre, se transmite en vivo por YouTube | FootGolf Elite. Apenas termina, la organización carga las 16 zonas en la app.<br><br><b>Formato:</b> 64 jugadores en 16 zonas (A a P) de 4, todos contra todos en 3 fechas, partidos a 9 hoyos, sábado 12 y domingo 13 de diciembre. Victoria 3 pts, empate 1, derrota 0.<br><br><b>Copas:</b> según la posición en la zona: 1º Copa Diamante, 2º Oro, 3º Plata, 4º Bronce. Cada copa es de eliminación directa entre 16 (octavos, cuartos, semis, final y 3er puesto); los octavos son el cuadro oficial, igual en las 4 copas: A vs I, E vs M, B vs J, F vs N, C vs K, G vs O, D vs L y H vs P (según la letra de la zona de cada jugador). <b>5º y 6º se juegan:</b> los 4 perdedores de cuartos juegan 2 semis por el 5º (perdedor cuarto 1 vs cuarto 2, cuarto 3 vs cuarto 4) y los 2 ganadores juegan la final: el ganador sale 5º y el perdedor 6º.<br><br><b>Desempate:</b> 1º diferencia de hoyos, 2º enfrentamiento directo, 3º penalty putt a 3 hoyos.<br><br><b>Resultados:</b> cada jugador carga el resultado de su partido y el rival lo confirma. Si hay desacuerdo, resuelve la organización.<br><br><b>Pronósticos:</b> poné el marcador que creés (ej. 3 a 1); el ganador sale del marcador (en las copas no hay empate). Se cierran cuando empieza el partido o la organización los cierra. Marcador exacto: 3 puntos · ganador (o empate) acertado: 1 punto.</div>`;
+  h+=`<h2 class="sec">Reglamento</h2><div class="card sub2" style="color:var(--tx)"><b>Sede:</b> Cancha de Golf de Navarro.<br><b>Sorteo:</b> viernes 27 de noviembre, se transmite en vivo por YouTube | FootGolf Elite. Apenas termina, la organización carga las 16 zonas en la app.<br><br><b>Formato:</b> 64 jugadores en 16 zonas (A a P) de 4, todos contra todos en 3 fechas, partidos a 9 hoyos, sábado 12 y domingo 13 de diciembre. Victoria 3 pts, empate 1, derrota 0.<br><br><b>Copas:</b> según la posición en la zona: 1º Copa Diamante, 2º Oro, 3º Plata, 4º Bronce. Cada copa es de eliminación directa entre 16 (octavos, cuartos, semis, final y 3er puesto); los octavos son el cuadro oficial, igual en las 4 copas: A vs I, E vs M, B vs J, F vs N, C vs K, G vs O, D vs L y H vs P (según la letra de la zona de cada jugador). <b>5º y 6º se juegan:</b> los 4 perdedores de cuartos juegan 2 semis por el 5º (perdedor cuarto 1 vs cuarto 2, cuarto 3 vs cuarto 4) y los 2 ganadores juegan la final: el ganador sale 5º y el perdedor 6º.<br><br><b>Desempate:</b> 1º diferencia de hoyos, 2º enfrentamiento directo, 3º penalty putt a 3 hoyos.<br><br>${bloq()?"<b>Resultados:</b> los carga la organización al terminar cada partido.":"<b>Resultados:</b> cada jugador carga el resultado de su partido y el rival lo confirma. Si hay desacuerdo, resuelve la organización."}<br><br><b>Pronósticos:</b> poné el marcador que creés (ej. 3 a 1); el ganador sale del marcador (en las copas no hay empate). Se cierran cuando empieza el partido o la organización los cierra. Marcador exacto: 3 puntos · ganador (o empate) acertado: 1 punto.</div>`;
   h+=`<h2 class="sec">Organización</h2><div class="card">${S.admin?adminHTML():'<button class="btn sec full" onclick="adminLogin()">🔐 Entrar como organización</button>'}</div>`;
   h+='<div class="sub2" style="text-align:center;margin:18px">Frigurso FootGolf · Mundialito Elite 2026</div>';return h;
 }
@@ -762,6 +835,7 @@ function adminHTML(){
   <details open style="margin-top:10px"><summary><b>📢 Aviso a todos</b> ${av?'<span class="tag warn">publicado</span>':''}</summary><div class="sub2" style="margin:6px 0">Aparece arriba en el celular de todos (jugadores y espectadores) en pocos segundos, hasta que lo quites. Ej: «⛈ Se demora la Fecha 2 por lluvia, arranca 15:30».</div>
    ${av?`<div style="margin:6px 0">${avisoHTML(av)}</div>`:''}<textarea id="avt" class="in" maxlength="300" rows="3" placeholder="Escribí el aviso…" style="width:100%;box-sizing:border-box">${av?esc(av.txt):''}</textarea>
    <div class="row" style="margin-top:6px"><select id="avn" class="in" style="width:auto"><option value="info" ${av&&av.nivel==='urgente'?'':'selected'}>ℹ️ Informativo (azul)</option><option value="urgente" ${av&&av.nivel==='urgente'?'selected':''}>🚨 Urgente (rojo)</option></select><button class="btn sm" onclick="avisoPublicar()">📢 Publicar</button>${av?'<button class="btn sm gris" onclick="avisoQuitar()">Quitar aviso</button>':''}</div></details>
+  ${bloqHTML()}
   <details open style="margin-top:10px"><summary><b>⚽ Armar partidos (elegir quién juega con quién)</b></summary><div class="sub2" style="margin:6px 0">Elegí los cruces que quieras. Cada pareja queda en la misma zona y se enfrenta en la <b>fecha 1</b>. Los demás jugadores quedan donde estaban (solo se mueven los que hace falta). No toca los PINs. Solo se puede mientras no haya resultados de zonas cargados.</div><div id="pares"></div></details>
   <details open style="margin-top:10px"><summary><b>1. Sorteo de grupos</b></summary><div class="sub2" style="margin:6px 0">${sorteado?'Ya hay grupos armados.':'El sorteo oficial se hace por fuera de la app (en vivo, filmado): cuando te pasen el resultado, cargalo acá.'}</div>
    <div class="row"><button class="btn sm" ${hayRes?'disabled':''} onclick="cargarSorteo()">✍ Cargar sorteo en vivo</button><button class="btn sm gris" ${hayRes?'disabled':''} onclick="sortear()">🎲 Sorteo automático</button></div><div id="srt"></div></details>
@@ -996,7 +1070,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t
   if(S.ses&&S.ses.id){const r=await rpc('mm_login',{p_player:S.ses.id,p_pin:S.ses.pin}).catch(()=>({ok:true}));if(!r.ok){S.ses=null;localStorage.removeItem('mm_ses')}}
   if(S.ses)entrar();else loginUI();
   (function tick(){const pre=!grupos().length;   // antes de guardar el sorteo: más seguido, para ver el tablero en vivo apenas arranca
-    const ms=(sorteoEnVivo()?6000:pre?9000:S.tab==='vivo'?12000:25000)+Math.random()*(pre?2000:5000);setTimeout(()=>{if(!document.hidden&&S.ses){S._n=(S._n||0)+1;cargar(true,S._n%6!==0).finally(tick)}else tick()},ms)})();
+    const ms=(sorteoEnVivo()?6000:pre?9000:(S.tab==='vivo'||S.tab==='cargar')?12000:25000)+Math.random()*(pre?2000:5000);setTimeout(()=>{if(!document.hidden&&S.ses){S._n=(S._n||0)+1;cargar(true,S._n%6!==0).finally(tick)}else tick()},ms)})();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.ses){cargar(true);latido()}});
 })();
 /* service worker: avisa y recarga cuando hay versión nueva */
