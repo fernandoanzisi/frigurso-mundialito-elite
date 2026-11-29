@@ -446,6 +446,37 @@ async function enviarRes(){
 async function conf(id,ok){try{const r=await rpc('mm_confirmar',{p_player:S.ses.id,p_pin:S.ses.pin,p_match:id,p_ok:ok});if(!r.ok){toast(r.error);if(r.bloqueado){cerrar();cargar(true)}return}cerrar();toast(ok?'✔ Confirmado':'Marcado en disputa');await cargar(true)}catch(e){toast('Sin conexión')}}
 async function anular(id){if(!confirm('¿Anular el resultado de este partido?'))return;const r=await rpc('mm_admin_anular',{p_apin:S.admin,p_match:id});if(!r.ok){alert(r.error);return}cerrar();toast('Anulado');await cargar(true)}
 
+/* ========================= clima en Navarro (Open-Meteo, gratis, sin clave) ========================= */
+// Pronóstico del sábado 12 y domingo 13/12. Se pide como mucho cada 2 h; guarda en este celular una foto por día para ver cómo fue cambiando.
+const CL_DIAS=['2026-12-12','2026-12-13'],CL_URL='https://api.open-meteo.com/v1/forecast?latitude=-35.0056&longitude=-59.2775&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&timezone=America%2FArgentina%2FBuenos_Aires&forecast_days=16';
+let CLIMA=null;
+function clGet(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
+function clSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function climaVigente(){return Date.now()<new Date(2026,11,14,0,0,0).getTime()}
+function climaCargar(){
+  if(!climaVigente())return;if(!CLIMA)CLIMA=clGet('mm_clima');
+  if(CLIMA&&Date.now()-CLIMA.t<2*3600e3)return;
+  if(climaCargar.on)return;climaCargar.on=1;
+  fetch(CL_URL).then(r=>r.json()).then(j=>{const D=j.daily,d={};
+    D.time.forEach((f,i)=>{if(CL_DIAS.includes(f))d[f]={c:D.weather_code[i],mx:Math.round(D.temperature_2m_max[i]),mn:Math.round(D.temperature_2m_min[i]),pp:D.precipitation_probability_max[i],ll:D.precipitation_sum[i],v:Math.round(D.wind_speed_10m_max[i])}});
+    if(!Object.keys(d).length)return;CLIMA={t:Date.now(),d};clSet('mm_clima',CLIMA);
+    const hoy=new Date().toLocaleDateString('sv-SE'),h=clGet('mm_clima_hist')||{};h[hoy]=d;clSet('mm_clima_hist',Object.fromEntries(Object.entries(h).sort().slice(-16)));
+    const el=$('clima');if(el)el.outerHTML=climaHTML()}).catch(()=>{}).finally(()=>{climaCargar.on=0});
+}
+function wmo(c){if(c===0)return['☀️','Despejado'];if(c<=2)return['🌤','Algo nublado'];if(c===3)return['☁️','Nublado'];if(c<=48)return['🌫','Niebla'];if(c<=57)return['🌦','Llovizna'];if(c<=67)return['🌧','Lluvia'];if(c<=77)return['🌨','Nieve'];if(c<=82)return['🌧','Chaparrones'];return['⛈','Tormenta']}
+function climaHTML(){
+  if(!climaVigente())return '';if(!CLIMA)CLIMA=clGet('mm_clima');
+  const faltan=Math.ceil((new Date(2026,11,12)-new Date(new Date().toDateString()))/864e5);
+  const conf=faltan>7?['warn','Pronóstico lejano: todavía puede cambiar bastante']:faltan>2?['','Pronóstico bastante confiable']:['ok','Pronóstico confiable'];
+  const dia=(f,t)=>{const x=CLIMA&&CLIMA.d[f];if(!x)return `<div style="flex:1;text-align:center"><b>${t}</b><div class="sub2">Todavía sin datos</div></div>`;const [e,tx]=wmo(x.c);
+    return `<div style="flex:1;text-align:center;background:var(--bg,#f4f6f9);border-radius:12px;padding:8px 4px"><b>${t}</b><div style="font-size:34px;line-height:1.2">${e}</div><div style="font-weight:700">${tx}</div><div style="font-size:18px;font-weight:900;margin:2px 0">${x.mn}° / ${x.mx}°</div><div class="sub2">💧 Lluvia ${x.pp??'?'}%${x.ll>=0.5?' · '+String(x.ll).replace('.',',')+' mm':''}</div><div class="sub2">💨 Viento ${x.v} km/h</div></div>`};
+  const hist=Object.entries(clGet('mm_clima_hist')||{});
+  const histH=hist.length>1?`<details style="margin-top:8px"><summary class="sub2" style="cursor:pointer">📈 Cómo fue cambiando (consultas en este celular)</summary><div class="sub2" style="margin-top:4px">${hist.map(([f,d])=>{const s=d[CL_DIAS[0]],o=d[CL_DIAS[1]],fx=x=>x?wmo(x.c)[0]+' '+x.mn+'°/'+x.mx+'° 💧'+(x.pp??'?')+'%':'—';return `<div>${f.slice(8,10)}/${f.slice(5,7)}: sáb ${fx(s)} · dom ${fx(o)}</div>`}).join('')}</div></details>`:'';
+  return `<div id="clima"><h2 class="sec">🌤 Clima en Navarro</h2><div class="card"><div class="row" style="gap:8px;align-items:stretch">${dia(CL_DIAS[0],'Sáb 12/12')}${dia(CL_DIAS[1],'Dom 13/12')}</div>
+   <div style="margin-top:8px;text-align:center"><span class="tag ${conf[0]}">${faltan>0?'Faltan '+faltan+' día'+(faltan===1?'':'s')+' · ':''}${conf[1]}</span></div>
+   <div class="sub2" style="text-align:center;margin-top:4px">${CLIMA?'Actualizado '+new Date(CLIMA.t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · ':''}fuente Open-Meteo</div>${histH}</div></div>`;
+}
+
 /* ========================= bloqueo de resultados + carga de la organización (sin pisarse) ========================= */
 // mm_config 'bloqueo_resultados' = true → solo la organización carga (el servidor rechaza a los jugadores)
 function bloq(){return !!(S.cfg&&S.cfg.bloqueo_resultados===true)}
@@ -664,6 +695,7 @@ function vTorneo(){
     h+=mios.length?mios.map(m=>{const r=rival(m);const acc=bloq()?'<span class="tag">🔒 Lo carga la organización</span>':['pendiente','disputado'].includes(m.estado)?`<button class="btn sm" onclick="event.stopPropagation();formRes(${m.id})">Cargar resultado</button>`:(m.cargado_por!==S.ses.id?`<button class="btn sm" onclick="event.stopPropagation();detalle(${m.id})">Confirmar resultado</button>`:'<span class="tag warn">Esperando a tu rival</span>');
       return `<div class="card" onclick="detalle(${m.id})"><div class="meta"><span>${esc(lbl(m))}</span><span>${esc(fechaTxt(m))}</span></div><div class="row sb"><div><b style="font-size:16px">vs ${r?r.fh+' '+esc(r.nombre):esc(slotTxt(m.a_id===S.ses.id?m.slot_b:m.slot_a))}</b><div class="sub2">${r?esc(r.pais):'Rival por definir'}</div></div>${m.a_id&&m.b_id?acc:''}</div></div>`}).join(''):'<div class="msg ok">No tenés partidos pendientes ahora. ¡Atento a la próxima ronda!</div>';
   }
+  h+=climaHTML();climaCargar();
   if(hayCampeon())h+=`<div onclick="go('campeones')" style="margin:12px;border-radius:16px;padding:16px;background:linear-gradient(135deg,#3a2a00,#c99a1a 60%,#ffe27a);color:#1b1300;cursor:pointer;box-shadow:0 6px 22px rgba(201,154,26,.4)"><div style="font-size:12px;letter-spacing:.14em;font-weight:900;color:#fff3c4">🏆 SALÓN DE CAMPEONES</div><div style="font-size:19px;font-weight:900;margin:4px 0 8px;color:#fff">¡Felicitaciones, campeones!</div><div style="display:flex;gap:6px">${COPAS.filter(c=>podio(c.l)).map(c=>{const p=S.by[podio(c.l)[1]];return `<div style="flex:1;min-width:0;background:rgba(255,255,255,.85);border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:18px">${c.i}</div><div style="font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nombre)}</div><div style="font-size:10px">${esc(p.pais)}</div></div>`}).join('')}</div><div style="text-align:right;font-weight:900;margin-top:8px;color:#fff">Ver podios y festejos ›</div></div>`;
   if(S.ses&&!S.ses.id)h+=`<div class="msg" style="margin:12px">👀 Estás como espectador. Para ver y cargar <b>tus partidos</b>, tocá <b>Más → Entrar con mi nombre</b> y poné tu PIN.</div>`;
   h+=`<div style="margin:12px"><img src="flyer-inicio.jpg" alt="¡Damos inicio! 1º Mundialito Match Play Elite 2026" style="width:100%;border-radius:14px;display:block;box-shadow:0 6px 22px rgba(0,0,0,.25)" onclick="visor('flyer-inicio.jpg')"></div>
