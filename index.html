@@ -193,6 +193,7 @@ const DM = (function(){
     rpc(fn,a){const m=M.find(x=>x.id===a.p_match);let r=ok;
       if(['mm_cargar_marcador','mm_confirmar'].includes(fn)&&ST.bloq!==false)return Promise.resolve({ok:false,bloqueado:true,error:'🔒 Los resultados los carga la organización'});
       switch(fn){
+        case 'mm_admin_pin_uno':{const p=P0.find(y=>y.id===a.p_player);r=p?{ok:true,id:p.id,nombre:p.nombre,pais:p.pais,pin:String(az(10000)).padStart(4,'0')}:{ok:false,error:'Jugador inexistente'};break}
         case 'mm_admin_bloqueo':ST.bloq=!!a.p_bloquear;r={ok:true,bloqueado:ST.bloq};break;
         case 'mm_admin_marcador2':{if(!m||!m.a_id||!m.b_id){r={ok:false,error:'El partido todavía no tiene los dos jugadores'};break}
           if(m.estado==='confirmado'&&m.a_score===a.p_a&&m.b_score===a.p_b){r={ok:true,igual:true};break}
@@ -872,7 +873,10 @@ function adminHTML(){
   <details open style="margin-top:10px"><summary><b>1. Sorteo de grupos</b></summary><div class="sub2" style="margin:6px 0">${sorteado?'Ya hay grupos armados.':'El sorteo oficial se hace por fuera de la app (en vivo, filmado): cuando te pasen el resultado, cargalo acá.'}</div>
    <div class="row"><button class="btn sm" ${hayRes?'disabled':''} onclick="cargarSorteo()">✍ Cargar sorteo en vivo</button><button class="btn sm gris" ${hayRes?'disabled':''} onclick="sortear()">🎲 Sorteo automático</button></div><div id="srt"></div></details>
   <details style="margin-top:10px"><summary><b>2. PINs de los jugadores</b></summary><div class="sub2" style="margin:6px 0">Cada jugador entra con su nombre y un PIN de 4 dígitos. Se muestran UNA sola vez: copialos y mandalos por WhatsApp.</div>
-   <div class="row"><button class="btn sm" onclick="genPins(false)">Generar los que faltan</button><button class="btn sm gris" onclick="genPins(true)">Regenerar TODOS</button></div><div id="pins"></div></details>
+   <div class="row"><button class="btn sm" onclick="genPins(false)">Generar los que faltan</button><button class="btn sm gris" onclick="genPins(true)">Regenerar TODOS</button></div><div id="pins"></div>
+   <div style="margin-top:12px;border-top:1px solid var(--bd);padding-top:10px"><b>🔑 PIN de un jugador</b><div class="sub2" style="margin:4px 0">Para pruebas, si alguien se olvidó el PIN o el mensaje fue al contacto equivocado. Le da un PIN nuevo <b>solo a ese jugador</b> (el anterior deja de servir). Los demás no se tocan.</div>
+   <select class="in" id="p1j">${S.players.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${p.id}">${esc(p.bandera)} ${esc(p.nombre)} (${esc(p.pais)}${p.grupo?' · Zona '+p.grupo:''})</option>`).join('')}</select>
+   <button class="btn sm" style="margin-top:6px" onclick="pinUno()">🔑 Darle un PIN nuevo</button><div id="p1out"></div></div></details>
   <details style="margin-top:10px"><summary><b>3. Resultados por resolver</b> <span class="tag ${resolver.length?'warn':''}">${resolver.length}</span></summary>${resolver.length?resolver.map(m=>`<div style="margin:6px 0">${filaPartido(m)}</div>`).join(''):'<div class="sub2">No hay nada pendiente.</div>'}</details>
   <details style="margin-top:10px"><summary><b>4. Fechas y cierre de pronósticos</b></summary>
    <label class="l">Ronda</label><select class="in" id="afr">${RONDAS.map((r,i)=>`<option value="${i}" ${i===S.ri?'selected':''}>${esc(r.t)}</option>`).join('')}</select>
@@ -1036,7 +1040,13 @@ async function corregir(){const id=+$('rpj').value,o=S.by[id],n=$('rpn').value.t
   let r;try{r=await rpc('mm_admin_corregir',{p_apin:S.admin,p_player:id,p_nombre:n,p_pais:pa,p_codigo:c,p_bandera:b,p_continente:k})}catch(e){alert('No se pudo corregir (¿la función está instalada en la base?)');return}
   if(!r.ok){alert(r.error||'No se pudo corregir');return}
   toast('✔ Datos corregidos');await cargar(true);const e=$('rpout');if(e)e.innerHTML=`<div class="msg" style="margin-top:8px">Listo: <b>${esc(n)}</b> (${esc(pa)}). Su PIN y sus pronósticos no se tocaron.</div>`}
-function msgPin(x,url){return `Hola ${x.nombre.split(' ')[0]}! Tu acceso al Mundialito Match Play Elite 2026 (Frigurso FootGolf):\n${url}\nElegí tu nombre (${x.nombre}) y poné el PIN: ${x.pin}`}
+function msgPin(x,url){const p=S.players.find(q=>q.nombre===x.nombre)||{},g=x.grupo||p.grupo;
+  return `Hola ${x.nombre.split(' ')[0]}! 👋\nSos *${x.pais}* en el *1º Mundialito Match Play Elite 2026* ⛳${g?`\n📍 Tu zona: *Zona ${g}*`:''}\n\n📲 Entrá acá: ${url}\n🔑 Tu PIN personal: *${x.pin}*\n_(no lo compartas con nadie)_\n\n*Cómo entrar:* escribí tu nombre (${x.nombre}) en el buscador, tocalo y poné tu PIN.\n${bloq()?'*Resultados:* los carga la organización.':'*Al terminar tu partido:* tocá "Cargar resultado", anotá el puntaje de los dos y enviá. Tu rival lo confirma.'}\nEn la pestaña 🔴 *En vivo* ves cómo va todo el torneo.\n\n📅 Sábado 12 y domingo 13 de diciembre. ¡Mucha suerte! 🏆`}
+async function pinUno(){const id=+$('p1j').value,p=S.by[id];if(!p)return;
+  if(!confirm('¿Darle un PIN nuevo a '+p.nombre+'?\n\nSi ya tenía uno, el anterior deja de servir. Los demás jugadores no se tocan.'))return;
+  try{const r=await rpc('mm_admin_pin_uno',{p_apin:S.admin,p_player:id});if(!r.ok){alert(r.error);return}
+    const url=location.href.split('#')[0].split('?')[0],x={nombre:p.nombre,pais:p.pais,pin:r.pin,grupo:p.grupo};
+    $('p1out').innerHTML=`<div class="msg ok" style="margin-top:8px">${p.fh} <b>${esc(p.nombre)}</b> · PIN: <b style="font-size:20px;letter-spacing:.2em">${r.pin}</b><div class="sub2">Se muestra una sola vez: mandáselo ahora.</div><a class="btn full" style="margin-top:8px;text-decoration:none;text-align:center;display:block;background:#25D366;color:#fff" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msgPin(x,url))}">📲 Mandar por WhatsApp</a></div>`}catch(e){alert('Sin conexión')}}
 function copiarPins(){const url=location.href.split('#')[0].split('?')[0];navigator.clipboard.writeText(_pins.map(x=>x.nombre+' ('+x.pais+'): '+x.pin).join('\n')+'\n\nLink: '+url).then(()=>toast('Copiado'))}
 function csvPins(){const b=new Blob(['﻿Nombre;País;PIN\r\n'+_pins.map(x=>[x.nombre,x.pais,x.pin].join(';')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pins_mundialito.csv';a.click()}
 async function adFecha(){const r=RONDAS[+$('afr').value],v=$('afd').value;if(!v){alert('Elegí fecha y hora');return}const f=r.fase;for(const fase of f){const x=await rpc('mm_admin_fecha',{p_apin:S.admin,p_fase:fase,p_fecha_n:r.n==null?null:r.n,p_fecha:new Date(v).toISOString()});if(!x.ok){alert(x.error);return}}toast('✔ Fecha guardada');await cargar(true)}
