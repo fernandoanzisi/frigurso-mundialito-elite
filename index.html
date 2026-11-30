@@ -401,8 +401,8 @@ async function pick(mid,w){
 function filaPartido(m){
   const A=lado(m,'a'),Bq=lado(m,'b'),r=resTxt(m);
   const est=m.estado==='cargado'?'<span class="tag warn">Por confirmar</span>':m.estado==='disputado'?'<span class="tag bad">En disputa</span>':'';
-  const gana=id=>m.estado==='confirmado'&&m.ganador_id===id?'style="color:var(--ok)"':'';
-  return `<div class="mrow" onclick="detalle(${m.id})"><div class="tm" ${gana(m.a_id)}><span style="font-size:22px">${A.fl}</span><span class="n">${esc(A.p?A.p.nombre:A.nm)}</span></div><div class="sc">${r?esc(r):'vs'}<small>${esc(m.estado==='confirmado'?(defTxt(m,true)||'Final'):(m.fecha?fechaTxt(m).split(' - ')[0]:'a coordinar'))}</small>${est}</div><div class="tm" style="flex-direction:row-reverse;text-align:right" ${gana(m.b_id)}><span style="font-size:22px">${Bq.fl}</span><span class="n">${esc(Bq.p?Bq.p.nombre:Bq.nm)}</span></div></div>`}
+  const gana=id=>m.estado==='confirmado'&&m.ganador_id===id?'color:var(--ok);':'';
+  return `<div class="mrow" onclick="detalle(${m.id})"><div class="tm" style="${gana(m.a_id)}"><span style="font-size:22px">${A.fl}</span><span class="n">${esc(A.p?A.p.nombre:A.nm)}</span></div><div class="sc">${r?esc(r):'vs'}<small>${esc(m.estado==='confirmado'?(defTxt(m,true)||'Final'):(m.fecha?fechaTxt(m).split(' - ')[0]:'a coordinar'))}</small>${est}</div><div class="tm" style="flex-direction:row-reverse;text-align:right;${gana(m.b_id)}"><span style="font-size:22px">${Bq.fl}</span><span class="n">${esc(Bq.p?Bq.p.nombre:Bq.nm)}</span></div></div>`}
 
 function vFix(){
   const r=RONDAS[S.ri];let ms=delRonda(r);
