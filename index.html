@@ -208,8 +208,10 @@ const DM = (function(){
         case 'mm_ranking':r=[];break;
         case 'mm_mis_picks':r={ok:true,picks:ST.picks};break;
         case 'mm_mis_picks2':r={ok:true,picks:Object.fromEntries(Object.entries(ST.picks).map(([k,v])=>[k,typeof v==='object'?v:{pick:v}]))};break;
-        case 'mm_set_pick_marcador':{if(!m||m.estado!=='pendiente'||m.cerrado){r={ok:false,error:'Pronósticos cerrados para este partido'};break}const md=(ST.modo||'hoyos'),d=md==='hoyos'?a.p_a-a.p_b:a.p_b-a.p_a;if(d===0&&m.fase!=='G'){r={ok:false,error:'En las copas no hay empate: elegí quién gana'};break}const pk=d===0?'E':d>0?'A':'B';ST.picks[m.id]={pick:pk,pa:a.p_a,pb:a.p_b};r={ok:true,pick:pk};break}
+        case 'mm_set_pick_marcador':{if(m&&m.fase!=='G'){r={ok:false,error:'El prode es solo de la fase de grupos'};break}if(!m||m.estado!=='pendiente'||m.cerrado){r={ok:false,error:'Pronósticos cerrados para este partido'};break}const md=(ST.modo||'hoyos'),d=md==='hoyos'?a.p_a-a.p_b:a.p_b-a.p_a;if(d===0&&m.fase!=='G'){r={ok:false,error:'En las copas no hay empate: elegí quién gana'};break}const pk=d===0?'E':d>0?'A':'B';ST.picks[m.id]={pick:pk,pa:a.p_a,pb:a.p_b};r={ok:true,pick:pk};break}
         case 'mm_picks_partido':r=[];break;
+        case 'mm_prode_picks_jugador':r=[];break;
+        case 'mm_admin_prode_sorteo':r={ok:true};break;
         case 'mm_set_pick':if(!m||m.estado!=='pendiente'||m.cerrado){r={ok:false,error:'Pronósticos cerrados para este partido'}}else ST.picks[m.id]=a.p_pick;break;
         case 'mm_cargar_resultado':m.estado='cargado';m.cargado_por=a.p_player;m.empate=!!a.p_empate;m.ganador_id=a.p_empate?null:a.p_ganador;m.margen=a.p_margen||0;break;
         case 'mm_cargar_marcador':case 'mm_admin_marcador':{const md=(ST.modo||'hoyos'),d=md==='hoyos'?a.p_a-a.p_b:a.p_b-a.p_a;if(md==='hoyos'&&(a.p_a<0||a.p_b<0||a.p_a+a.p_b>9)){r={ok:false,error:'Se juegan 9 hoyos: entre los dos no pueden ganar más de 9'};break}
@@ -272,7 +274,14 @@ function defTxt(m,corto){if(!m||!m.def_tipo||m.estado!=='confirmado')return '';c
   return 'Empataron '+m.a_score+' a '+m.b_score+' · ganó '+c+' — '+(m.def_tipo==='otro'?d:DEF_T[m.def_tipo]+(d?' ('+d+')':''))}
 function resTxtF(m){const r=resTxt(m),d=defTxt(m,true);return r&&d?r+' · '+d:r}
 function resTxt(m){if(m.estado!=='confirmado'&&m.estado!=='cargado')return'';if(m.a_score!=null&&m.b_score!=null)return m.a_score+' – '+m.b_score;if(m.empate)return 'Empate';const w=S.by[m.ganador_id];return (w?w.codigo:'?')+' gana '+m.margen+' UP'}
-function abierto(m){return m.estado==='pendiente'&&!m.cerrado&&m.a_id&&m.b_id&&!(m.fecha&&new Date()>=new Date(m.fecha))}
+const CIERRE_DEF='2026-12-11T18:00:00-03:00'; // cierre del prode (el servidor manda: mm_config 'prode_cierre')
+function prodeCierre(){return new Date((S.cfg&&S.cfg.prode_cierre&&S.cfg.prode_cierre.hasta)||CIERRE_DEF)}
+function prodeAbierto(){return new Date()<prodeCierre()}
+function cierreTxt(){const d=prodeCierre(),o={timeZone:'America/Argentina/Buenos_Aires'};return d.toLocaleDateString('es-AR',Object.assign({weekday:'long',day:'numeric',month:'numeric'},o)).replace(/(\d+)-(\d+)/,'$1/$2').replace(',','')+' a las '+d.toLocaleTimeString('es-AR',Object.assign({hour:'2-digit',minute:'2-digit',hour12:false},o))+' hs'}
+function prodeBanner(){if(!prodeAbierto())return `<div class="msg" style="margin:8px 12px">🔒 <b>El prode cerró</b> el ${esc(cierreTxt())}. Ya no se puede cambiar nada y <b>los pronósticos de todos se pueden ver</b> en Posiciones → Prode.</div>`;
+  const ms=prodeCierre()-new Date(),d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),mi=Math.floor(ms%36e5/6e4);
+  return `<div class="msg ok" style="margin:8px 12px">⏳ <b>El prode cierra el ${esc(cierreTxt())}</b><br>Quedan ${d?d+' d ':''}${h} h ${mi} min. Después no se puede cargar ni cambiar nada.</div>`}
+function abierto(m){return m.fase==='G'&&prodeAbierto()&&m.estado==='pendiente'&&!m.cerrado&&m.a_id&&m.b_id&&!(m.fecha&&new Date()>=new Date(m.fecha))}
 function soyDe(m){return S.ses&&S.ses.id&&(m.a_id===S.ses.id||m.b_id===S.ses.id)}
 function rival(m){return S.by[m.a_id===S.ses.id?m.b_id:m.a_id]}
 function pickRes(m){return m.empate?'E':(m.ganador_id===m.a_id?'A':'B')}
@@ -346,11 +355,16 @@ function rondaMas(d){S.ri=Math.max(0,Math.min(RONDAS.length-1,S.ri+d));pintar()}
 
 function cardBase(m,cuerpo,extra){return `<div class="card"><div class="meta"><span>${esc(fechaTxt(m))}<br><b>${esc(lbl(m))}</b></span><span>${extra||''}</span></div>${cuerpo}</div>`}
 
+const RG=RONDAS.map((r,i)=>r.fase.includes('G')?i:-1).filter(i=>i>=0); // rondas de zonas: el prode es solo fase de grupos
+function selRondaG(){const r=RONDAS[RG[S.rg]];return `<div class="selr"><button onclick="rondaMasG(-1)">‹</button><div class="mid">${esc(r.t)} ▾</div><button onclick="rondaMasG(1)">›</button></div>`}
+function rondaMasG(d){S.rg=Math.max(0,Math.min(RG.length-1,(S.rg||0)+d));pintar()}
 function vPron(){
-  const r=RONDAS[S.ri],ms=delRonda(r);
-  if(!S.ses||!S.ses.id)return selRonda()+'<div class="msg">Para pronosticar tenés que entrar con tu nombre y PIN. (Estás como espectador.)</div>'+listaPron(ms,true);
-  const abiertos=ms.filter(abierto),hechos=ms.filter(m=>S.picks[m.id]).length,tot=ms.filter(m=>m.a_id&&m.b_id).length;
-  return selRonda()+`<div class="msg" style="margin:8px 12px">🎯 Acá ponés <b>cómo creés que va a salir</b> cada partido (prode). <b>No es el resultado real</b>: ese lo carga la organización y se ve en <b>En vivo</b> y <b>Posiciones</b>.<br>Marcador exacto 3 pts · ganador 1 pt. En las copas podés poner <b>empate</b> y elegir quién gana el desempate.</div><div class="prog"><span>Pronósticos</span><b>${hechos}/${tot}</b></div>`+(ms.length?listaPron(ms,false):'<div class="msg">Todavía no hay partidos en esta ronda.</div>');
+  if(S.rg==null){S.rg=Math.max(0,RG.findIndex(i=>delRonda(RONDAS[i]).some(m=>m.estado!=='confirmado')));}
+  const ms=delRonda(RONDAS[RG[S.rg]]),sel=selRondaG(),ban=prodeBanner();
+  const solo='<div class="sub2" style="margin:0 16px 8px">El prode es solo de la <b>fase de grupos</b> (las 3 fechas de zona). Las copas no se pronostican.</div>';
+  if(!S.ses||!S.ses.id)return sel+ban+'<div class="msg">Para pronosticar tenés que entrar con tu nombre y PIN. (Estás como espectador.)</div>'+listaPron(ms,true);
+  const hechos=ms.filter(m=>S.picks[m.id]).length,tot=ms.filter(m=>m.a_id&&m.b_id).length,todos=S.matches.filter(m=>m.fase==='G'&&S.picks[m.id]).length;
+  return sel+ban+`<div class="msg" style="margin:8px 12px">🎯 Acá ponés <b>cómo creés que va a salir</b> cada partido (prode). <b>No es el resultado real</b>: ese lo carga la organización y se ve en <b>En vivo</b> y <b>Posiciones</b>.<br>Marcador exacto 3 pts · ganador o empate acertado 1 pt. Desempate: más aciertos y, si siguen iguales, sorteo.</div>${solo}<div class="prog"><span>Pronósticos de esta fecha</span><b>${hechos}/${tot}</b></div><div class="prog"><span>Tus pronósticos en total</span><b>${todos}/96</b></div>`+(ms.length?listaPron(ms,false):'<div class="msg">Todavía no hay partidos en esta ronda.</div>');
 }
 function listaPron(ms,ro){
   const pend=ms.filter(m=>m.estado!=='confirmado'),jug=ms.filter(m=>m.estado==='confirmado');
@@ -429,7 +443,7 @@ function detalle(id){
   if(S.admin){h+=`<div class="sub2" style="margin-top:14px">ORGANIZACIÓN</div><div class="row">${m.a_id&&m.b_id?`<button class="btn sm sec" onclick="formRes(${id},true)">Cargar / corregir</button>`:''}${m.estado!=='pendiente'?`<button class="btn sm gris" onclick="anular(${id})">Anular resultado</button>`:''}</div>`}
   h+=`<div id="pkd" class="sub2" style="margin-top:12px"></div>`;
   abrirSheet(h);
-  if(m.a_id&&m.b_id&&(m.cerrado||m.estado!=='pendiente'||(m.fecha&&new Date()>=new Date(m.fecha))))rpc('mm_picks_partido',{p_match:id}).then(pk=>{if(!pk||!pk.length||!$('pkd'))return;const c={A:0,E:0,B:0};pk.forEach(x=>c[x.pick]++);const t=pk.length;const pc=v=>Math.round(v*100/t)+'%';
+  if(m.a_id&&m.b_id&&m.fase==='G'&&!prodeAbierto())rpc('mm_picks_partido',{p_match:id}).then(pk=>{if(!pk||!pk.length||!$('pkd'))return;const c={A:0,E:0,B:0};pk.forEach(x=>c[x.pick]++);const t=pk.length;const pc=v=>Math.round(v*100/t)+'%';
     $('pkd').innerHTML=`🎯 Pronósticos (${t}): <b>${A.cd} ${pc(c.A)}</b>${m.fase==='G'?` · Empate ${pc(c.E)}`:''} · <b>${Bq.cd} ${pc(c.B)}</b>`}).catch(()=>{});
 }
 function abrirSheet(h){$('sheetIn').innerHTML=h;$('sheet').classList.remove('hide')}
@@ -608,17 +622,47 @@ function vPos(){
   const tabs=`<div class="chips"><button class="${S.posTab==='grupos'?'on':''}" onclick="S.posTab='grupos';pintar()">Grupos</button><button class="${S.posTab==='copas'?'on':''}" onclick="S.posTab='copas';pintar()">Copas</button><button class="${S.posTab==='final'?'on':''}" onclick="S.posTab='final';pintar()">Final 1-64</button><button class="${S.posTab==='prode'?'on':''}" onclick="S.posTab='prode';pintar()">Prode</button></div>`;
   if(S.posTab==='copas')return tabs+vCopas();
   if(S.posTab==='final')return tabs+vFinal();
-  if(S.posTab==='prode'){
-    const rk=S.rank.slice(),yo=S.ses&&S.ses.id,pos=rk.findIndex(x=>x.player_id===yo)+1;
-    let h=tabs+(yo?`<div class="prog"><span>Tu puesto</span><b>${pos?pos+'º de '+rk.length:'sin puntos todavía'}</b></div>`:'');
-    h+=`<div class="card"><div class="list">${rk.length?rk.map((x,i)=>{const p=S.by[x.player_id]||{};return `<div class="it" ${x.player_id===yo?'style="background:#fff5d6;margin:0 -12px;padding-left:12px;padding-right:12px"':''}><b style="width:26px;color:var(--tx3)">${i+1}</b><span class="fl">${p.fh||''}</span><div class="g"><b>${esc(p.nombre)}</b><span>${x.exactos||0} exactos · ${x.aciertos} ganadores acertados de ${x.jugados}</span></div><b style="font-size:17px">${x.puntos}</b></div>`}).join(''):'<div class="sub2">Todavía no hay partidos jugados con pronósticos.</div>'}</div></div>
-    <div class="sub2" style="margin:8px 16px">Marcador exacto: 3 puntos · ganador (o empate) acertado: 1 punto · igual en todas las fases.</div>`;return h}
+  if(S.posTab==='prode')return tabs+vProde();
   const gs=grupos();if(!gs.length)return tabs+(sorteoVivoHTML()||'<div class="msg">Las zonas todavía no se sortearon. Cuando la organización haga el sorteo, vas a ver las 16 tablas acá.</div>');
   const yoG=S.ses&&S.ses.id&&S.by[S.ses.id]&&S.by[S.ses.id].grupo;
   const chips=`<div class="chips"><button class="${S.grp==='*'?'on':''}" onclick="S.grp='*';pintar()">Todos</button>${yoG?`<button class="${S.grp==='mi'?'on':''}" onclick="S.grp='mi';pintar()">Mi grupo</button>`:''}${gs.map(g=>`<button class="${S.grp===g?'on':''}" onclick="S.grp='${g}';pintar()">${g}</button>`).join('')}</div>`;
   const ver=S.grp==='*'?gs:S.grp==='mi'?[yoG]:[S.grp];
   return tabs+chips+ver.map(g=>{const t=tabla(g);return `<div class="card"><div class="meta"><b>ZONA ${g}</b><span>${t.jugados}/6 partidos${t.manual?' · desempate manual':''}</span></div><table class="pos"><tr><th>Copa</th><th style="text-align:left">Jugador</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>Dif</th><th>Pts</th></tr>${t.l.map((r,i)=>`<tr class="c${i} ${S.ses&&r.p.id===S.ses.id?'yo':''}"><td>${['💎','🏆','🥈','🥉'][i]||i+1}</td><td class="n">${r.p.fh} <b>${esc(r.p.codigo)}</b> <span class="sub2">${esc(r.p.nombre.split(' ')[0])}</span></td><td>${r.pj}</td><td>${r.pg}</td><td>${r.pe}</td><td>${r.pp}</td><td>${r.dif>0?'+':''}${r.dif}</td><td><b>${r.pts}</b></td></tr>`).join('')}</table></div>`}).join('')+'<div class="sub2" style="margin:8px 16px;line-height:1.7">💎 1º → <b>Copa Diamante</b> · 🏆 2º → <b>Copa Oro</b> · 🥈 3º → <b>Copa Plata</b> · 🥉 4º → <b>Copa Bronce</b><br>Desempate: 1º diferencia de hoyos · 2º enfrentamiento directo · 3º penalty putt a 3 hoyos.</div>';
 }
+
+/* ---- Prode: tabla de los 64 (solo zonas). Orden del servidor: puntos, más aciertos, sorteo. ---- */
+function prodeFilas(){const by={};(S.rank||[]).forEach(x=>by[x.player_id]=x);
+  const l=S.players.map(p=>Object.assign({player_id:p.id,puntos:0,aciertos:0,exactos:0,jugados:0,cargados:0},by[p.id]||{}));
+  const o=(S.cfg.prode_sorteo&&S.cfg.prode_sorteo.orden)||[],ix=id=>{const k=o.indexOf(id);return k<0?99999:k};
+  return l.sort((a,b)=>b.puntos-a.puntos||b.aciertos-a.aciertos||ix(a.player_id)-ix(b.player_id)||a.player_id-b.player_id)}
+function nombres(l){const n=l.map(x=>esc((S.by[x.player_id]||{}).nombre));return n.length>6?n.slice(0,6).join(', ')+' y '+(n.length-6)+' más':n.join(', ')}
+function prodeFin(){const g=S.matches.filter(m=>m.fase==='G');return g.length>0&&g.every(m=>m.estado==='confirmado')}
+function vProde(){
+  const rk=prodeFilas(),yo=S.ses&&S.ses.id,pos=rk.findIndex(x=>x.player_id===yo)+1,cerrado=!prodeAbierto(),fin=prodeFin(),sorteado=!!S.cfg.prode_sorteo;
+  const igual=(a,b)=>a&&b&&a.puntos===b.puntos&&a.aciertos===b.aciertos;
+  const cargo=rk.filter(x=>x.cargados>0).length,sinCargar=rk.filter(x=>!x.cargados);
+  let h=prodeBanner();
+  if(!cerrado)h+=`<div class="prog"><span>Ya pronosticaron</span><b>${cargo} de ${rk.length}</b></div>`+(sinCargar.length&&sinCargar.length<=20?`<div class="sub2" style="margin:0 16px 8px">Todavía no pronosticaron: ${sinCargar.map(x=>esc((S.by[x.player_id]||{}).nombre)).join(', ')}.</div>`:'');
+  if(yo)h+=`<div class="prog"><span>Tu puesto</span><b>${pos}º de ${rk.length}</b></div>`;
+  if(fin&&rk.length){const top=rk.filter(x=>igual(x,rk[0])),w=S.by[rk[0].player_id]||{};
+    h+=top.length>1&&!sorteado?`<div class="msg warn" style="margin:8px 12px">🏆 Terminó la fase de grupos y hay <b>${top.length} empatados arriba</b> (${nombres(top)}). La organización define con sorteo quién se lleva la pelota.</div>`
+      :`<div class="msg ok" style="margin:8px 12px">🏆 <b>Ganador del prode: ${w.fh||''} ${esc(w.nombre)}</b> · ${rk[0].puntos} puntos${top.length>1?' (ganó por sorteo entre '+top.length+' empatados)':''}</div>`}
+  h+=`<div class="card"><div class="list">${rk.map((x,i)=>{const p=S.by[x.player_id]||{},mio=x.player_id===yo,emp=igual(x,rk[i-1])||igual(x,rk[i+1]);
+    const medalla=fin&&i===0?'🏆 ':'';
+    return `<div class="it" ${cerrado?`onclick="verPronJugador(${x.player_id})" style="cursor:pointer;${mio?'background:#fff5d6;margin:0 -12px;padding-left:12px;padding-right:12px':''}"`:(mio?'style="background:#fff5d6;margin:0 -12px;padding-left:12px;padding-right:12px"':'')}><b style="width:26px;color:var(--tx3)">${i+1}</b><span class="fl">${p.fh||''}</span><div class="g"><b>${medalla}${esc(p.nombre)}</b><span>${x.jugados?`${x.exactos} exactos · ${x.aciertos} aciertos de ${x.jugados} jugados`:`${x.cargados}/96 pronósticos cargados`}${emp&&x.jugados?' · empate'+(sorteado?' (sorteo)':''):''}</span></div><b style="font-size:17px">${x.puntos}</b></div>`}).join('')}</div></div>
+  <div class="sub2" style="margin:8px 16px;line-height:1.6">Solo fase de grupos (96 partidos). Marcador exacto 3 pts · ganador o empate acertado 1 pt. Desempate: más aciertos y, si siguen empatados, sorteo de la organización.${cerrado?'<br>Tocá a un jugador para ver sus pronósticos.':'<br>Los pronósticos de los demás se ven desde el cierre.'}</div>`;
+  return h}
+async function verPronJugador(id){
+  const p=S.by[id];if(!p)return;abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>${p.fh} ${esc(p.nombre)}</h3><div class="sub2">Cargando pronósticos…</div>`);
+  let l=[];try{l=await rpc('mm_prode_picks_jugador',{p_player:id})||[]}catch(e){abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>${p.fh} ${esc(p.nombre)}</h3><div class="msg">Sin conexión. Probá de nuevo.</div>`);return}
+  const por={};l.forEach(x=>por[x.match]=x);let tot=0;
+  const gm=S.matches.filter(m=>m.fase==='G').sort((a,b)=>a.fecha_n-b.fecha_n||String(a.grupo).localeCompare(String(b.grupo))||a.id-b.id);
+  const fila=m=>{const k=por[m.id],A=lado(m,'a'),Bq=lado(m,'b'),fin=m.estado==='confirmado';let pt=0,tx='<span class="sub2">no pronosticó</span>';
+    if(k){tx=k.pa!=null&&k.pb!=null?`<b>${k.pa} - ${k.pb}</b>`:`<b>${k.pick==='E'?'empate':'gana '+(k.pick==='A'?A.cd:Bq.cd)}</b>`;
+      if(fin){const ex=k.pa!=null&&k.pa===m.a_score&&k.pb===m.b_score&&k.pick===pickRes(m);pt=ex?3:k.pick===pickRes(m)?1:0;tot+=pt}}
+    return `<div class="row sb" style="padding:6px 0;border-top:1px solid var(--bd);flex-wrap:nowrap;gap:6px"><span class="sub2" style="width:44px;flex:none">Z${esc(m.grupo)}·F${m.fecha_n}</span><span style="flex:1;min-width:0;font-size:13px">${A.fl} ${esc(A.cd)} vs ${Bq.fl} ${esc(Bq.cd)}</span><span style="flex:none;text-align:right;font-size:13px">${tx}${fin?`<div class="sub2" style="color:var(--${pt?'ok':'mal'})">real ${esc(resTxt(m))} · +${pt}</div>`:''}</span></div>`};
+  const cuerpo=gm.map(fila).join('');
+  abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>${p.fh} ${esc(p.nombre)}</h3><div class="sub2">Pronósticos del prode · ${l.length}/96 cargados · ${tot} pts en los partidos ya jugados</div><div style="margin-top:8px">${cuerpo}</div>`)}
 
 const PREMIOS={Diamante:[450,330,200,130,100,90],Oro:[340,250,140,100,80,60],Plata:[230,160,100,70,50,40],Bronce:[110,80,50,40,30,20]};
 const $m=n=>'$'+(n*1000).toLocaleString('es-AR');
@@ -881,7 +925,7 @@ function vMas(){
   let h=`<div class="card">${yo?`<div class="row"><span style="font-size:40px">${yo.fh}</span><div><b style="font-size:17px">${esc(yo.nombre)}</b><div class="sub2">${esc(yo.pais)} · ${esc(yo.continente)}${yo.grupo?' · Grupo '+yo.grupo:''}</div></div></div>`:'<b>Estás mirando como espectador</b>'}<div class="row" style="margin-top:12px"><button class="btn gris sm" onclick="salir()">${yo?'Cerrar sesión':'Entrar con mi nombre'}</button><button class="btn gris sm" onclick="compartir()">Compartir la app</button></div></div>`;
   h+=`<button class="btn full" style="margin:4px 12px 0;width:calc(100% - 24px);background:linear-gradient(135deg,#c99a1a,#ffe27a);color:#1b1300" onclick="go('campeones')">🏆 Salón de Campeones</button>`;
   h+=`<h2 class="sec">Participantes por continente</h2>`+['Europa','América','África','Asia','Oceanía'].map(c=>{const l=S.players.filter(p=>p.continente===c);return `<details class="card"><summary style="font-weight:800;cursor:pointer">${c} <span class="sub2">· ${l.length}</span></summary><div class="list" style="margin-top:8px">${l.map(p=>`<div class="it"><span class="fl">${p.fh}</span><div class="g"><b>${esc(p.nombre)}</b><span>${esc(p.pais)}${p.grupo?' · Grupo '+p.grupo:''}</span></div></div>`).join('')}</div></details>`}).join('');
-  h+=`<h2 class="sec">Reglamento</h2><div class="card sub2" style="color:var(--tx)"><b>Sede:</b> Cancha de Golf de Navarro.<br><b>Sorteo:</b> viernes 27 de noviembre, se transmite en vivo por YouTube | FootGolf Elite. Apenas termina, la organización carga las 16 zonas en la app.<br><br><b>Formato:</b> 64 jugadores en 16 zonas (A a P) de 4, todos contra todos en 3 fechas, partidos a 9 hoyos, sábado 12 y domingo 13 de diciembre. Victoria 3 pts, empate 1, derrota 0.<br><br><b>Copas:</b> según la posición en la zona: 1º Copa Diamante, 2º Oro, 3º Plata, 4º Bronce. Cada copa es de eliminación directa entre 16 (octavos, cuartos, semis, final y 3er puesto). <b>Si en una copa empatan, se desempata</b> (penalty putt, hoyo extra, mejor de los últimos 3 hoyos u otra forma que decida la organización) y el ganador pasa de ronda. Los octavos son el cuadro oficial, igual en las 4 copas: A vs I, E vs M, B vs J, F vs N, C vs K, G vs O, D vs L y H vs P (según la letra de la zona de cada jugador). <b>5º y 6º se juegan:</b> los 4 perdedores de cuartos juegan 2 semis por el 5º (perdedor cuarto 1 vs cuarto 2, cuarto 3 vs cuarto 4) y los 2 ganadores juegan la final: el ganador sale 5º y el perdedor 6º.<br><br><b>Desempate:</b> 1º diferencia de hoyos, 2º enfrentamiento directo, 3º penalty putt a 3 hoyos.<br><br>${bloq()?"<b>Resultados:</b> los carga la organización al terminar cada partido.":"<b>Resultados:</b> cada jugador carga el resultado de su partido y el rival lo confirma. Si hay desacuerdo, resuelve la organización."}<br><br><b>Pronósticos:</b> poné el marcador que creés (ej. 3 a 1); el ganador sale del marcador. En las copas podés poner empate y elegir quién gana el desempate. Se cierran cuando empieza el partido o la organización los cierra. Marcador exacto (y en copas, también quién gana el desempate): 3 puntos · ganador (o empate) acertado: 1 punto.</div>`;
+  h+=`<h2 class="sec">Reglamento</h2><div class="card sub2" style="color:var(--tx)"><b>Sede:</b> Cancha de Golf de Navarro.<br><b>Sorteo:</b> viernes 27 de noviembre, se transmite en vivo por YouTube | FootGolf Elite. Apenas termina, la organización carga las 16 zonas en la app.<br><br><b>Formato:</b> 64 jugadores en 16 zonas (A a P) de 4, todos contra todos en 3 fechas, partidos a 9 hoyos, sábado 12 y domingo 13 de diciembre. Victoria 3 pts, empate 1, derrota 0.<br><br><b>Copas:</b> según la posición en la zona: 1º Copa Diamante, 2º Oro, 3º Plata, 4º Bronce. Cada copa es de eliminación directa entre 16 (octavos, cuartos, semis, final y 3er puesto). <b>Si en una copa empatan, se desempata</b> (penalty putt, hoyo extra, mejor de los últimos 3 hoyos u otra forma que decida la organización) y el ganador pasa de ronda. Los octavos son el cuadro oficial, igual en las 4 copas: A vs I, E vs M, B vs J, F vs N, C vs K, G vs O, D vs L y H vs P (según la letra de la zona de cada jugador). <b>5º y 6º se juegan:</b> los 4 perdedores de cuartos juegan 2 semis por el 5º (perdedor cuarto 1 vs cuarto 2, cuarto 3 vs cuarto 4) y los 2 ganadores juegan la final: el ganador sale 5º y el perdedor 6º.<br><br><b>Desempate:</b> 1º diferencia de hoyos, 2º enfrentamiento directo, 3º penalty putt a 3 hoyos.<br><br>${bloq()?"<b>Resultados:</b> los carga la organización al terminar cada partido.":"<b>Resultados:</b> cada jugador carga el resultado de su partido y el rival lo confirma. Si hay desacuerdo, resuelve la organización."}<br><br><b>Prode (pronósticos):</b> es gratuito y <b>solo de la fase de grupos</b> (96 partidos). Poné el marcador que creés (ej. 3 a 1); el ganador sale del marcador. <b>Cierra el viernes 11/12 a las 18:00 hs</b>: después no se puede cargar ni cambiar nada y los pronósticos de todos se pueden ver. Marcador exacto: 3 puntos · ganador (o empate) acertado: 1 punto. Si hay empate, gana el que tuvo más aciertos y, si siguen iguales, se sortea. El ganador se lleva una pelota.</div>`;
   h+=`<h2 class="sec">Organización</h2><div class="card">${S.admin?adminHTML():'<button class="btn sec full" onclick="adminLogin()">🔐 Entrar como organización</button>'}</div>`;
   h+='<div class="sub2" style="text-align:center;margin:18px">Frigurso FootGolf · Mundialito Elite 2026</div>';return h;
 }
@@ -913,6 +957,9 @@ function adminHTML(){
    <label class="l">Ronda</label><select class="in" id="afr">${RONDAS.map((r,i)=>`<option value="${i}" ${i===S.ri?'selected':''}>${esc(r.t)}</option>`).join('')}</select>
    <label class="l">Fecha y hora de los partidos de esa ronda</label><input class="in" type="datetime-local" id="afd">
    <div class="row" style="margin-top:8px"><button class="btn sm" onclick="adFecha()">Guardar fecha</button><button class="btn sm gris" onclick="adCerrar(true)">🔒 Cerrar pronósticos</button><button class="btn sm gris" onclick="adCerrar(false)">🔓 Abrir</button></div></details>
+  ${(()=>{const rk=prodeFilas(),top=prodeFin()?rk.filter(x=>x.puntos===rk[0].puntos&&x.aciertos===rk[0].aciertos):[],ya=!!S.cfg.prode_sorteo;
+   return `<details style="margin-top:10px"><summary><b>🏆 Prode: sorteo de desempate</b> <span class="tag ${ya?'ok':top.length>1?'warn':''}">${ya?'hecho':top.length>1?'hay empate':'no hace falta'}</span></summary><div class="sub2" style="margin:6px 0">El prode cierra el ${esc(cierreTxt())}. Se desempata por más aciertos; si siguen empatados, sorteo. El sorteo se hace <b>una sola vez</b>, cuando están confirmados los 96 partidos de zona. Ordena a los 64 al azar y solo se usa entre empatados (puntos y aciertos iguales). El resultado queda a la vista de todos.</div>
+   ${ya?'<div class="msg ok">El sorteo ya se hizo.</div>':!prodeFin()?'<div class="msg">Todavía faltan resultados de zona por confirmar.</div>':top.length>1?`<div class="msg warn">Empatados arriba: ${nombres(top)}.</div><button class="btn sm" onclick="adProdeSorteo()">🎲 Sortear el desempate</button>`:'<div class="msg ok">Hay un único ganador: no hace falta sortear.</div>'}</details>`})()}
   <details style="margin-top:10px"><summary><b>⚙ Cómo se anota el resultado</b> <span class="tag">${modo()==='golpes'?'Golpes':'Hoyos'}</span></summary><div class="sub2" style="margin:6px 0">Hoyos: gana el que tiene más (ej. 1 a 0). Golpes: gana el que tiene menos (ej. −10 a −8). Solo se puede cambiar si no hay resultados cargados.</div>
    <div class="row"><button class="btn sm ${modo()==='hoyos'?'':'gris'}" onclick="adModo('hoyos')">Hoyos ganados</button><button class="btn sm ${modo()==='golpes'?'':'gris'}" onclick="adModo('golpes')">Golpes</button></div></details>
   <details style="margin-top:10px"><summary><b>5. Desempates (penalty putt)</b> <span class="tag ${crit.length?'warn':''}">${crit.length}</span></summary>${crit.length?crit.map(g=>{const t=tabla(g);return `<div style="margin:8px 0"><b>Grupo ${g}</b> <span class="sub2">igualados en puntos, hoyos y cruce directo → penalty putt</span><div class="row">${[0,1,2,3].map(i=>`<select class="in" style="width:auto" id="dq${g}${i}">${t.l.map(r=>`<option value="${r.p.id}" ${r.p.id===t.l[i].p.id?'selected':''}>${i+1}º ${esc(r.p.codigo)}</option>`).join('')}</select>`).join('')}<button class="btn sm" onclick="adDes('${g}')">Fijar</button></div></div>`}).join(''):'<div class="sub2">No hay empates que resolver.</div>'}</details>
@@ -1082,6 +1129,8 @@ function copiarPins(){const url=location.href.split('#')[0].split('?')[0];naviga
 function csvPins(){const b=new Blob(['﻿Nombre;País;PIN\r\n'+_pins.map(x=>[x.nombre,x.pais,x.pin].join(';')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pins_mundialito.csv';a.click()}
 async function adFecha(){const r=RONDAS[+$('afr').value],v=$('afd').value;if(!v){alert('Elegí fecha y hora');return}const f=r.fase;for(const fase of f){const x=await rpc('mm_admin_fecha',{p_apin:S.admin,p_fase:fase,p_fecha_n:r.n==null?null:r.n,p_fecha:new Date(v).toISOString()});if(!x.ok){alert(x.error);return}}toast('✔ Fecha guardada');await cargar(true)}
 async function adModo(k){const x=await rpc('mm_admin_modo',{p_apin:S.admin,p_modo:k});if(!x.ok){alert(x.error);return}if(DEMO)S.cfg.modo=k;toast('Modo: '+(k==='golpes'?'golpes':'hoyos ganados'));await cargar(true)}
+async function adProdeSorteo(){if(!confirm('Se sortea el orden de desempate del prode entre los empatados. Se hace UNA sola vez y no se puede deshacer. ¿Confirmás?'))return;
+  const x=await rpc('mm_admin_prode_sorteo',{p_apin:S.admin,p_confirma:'SORTEAR'});if(!x.ok){alert(x.error);return}toast('🎲 Sorteo hecho');await cargar(true)}
 async function adCerrar(c){const r=RONDAS[+$('afr').value];for(const fase of r.fase){const x=await rpc('mm_admin_cerrar',{p_apin:S.admin,p_fase:fase,p_fecha_n:r.n==null?null:r.n,p_cerrado:c});if(!x.ok){alert(x.error);return}}toast(c?'🔒 Pronósticos cerrados':'🔓 Pronósticos abiertos');await cargar(true)}
 async function adDes(g){const o=[0,1,2,3].map(i=>+$('dq'+g+i).value);if(new Set(o).size!==4){alert('Cada jugador tiene que aparecer una sola vez');return}const x=await rpc('mm_admin_desempate',{p_apin:S.admin,p_grupo:g,p_orden:o});if(!x.ok){alert(x.error);return}toast('✔ Desempate fijado');await cargar(true)}
 
