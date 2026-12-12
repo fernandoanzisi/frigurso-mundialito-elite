@@ -526,13 +526,12 @@ function climaHTML(){
   if(!climaVigente())return '';if(!CLIMA)CLIMA=clGet('mm_clima2');
   const faltan=Math.ceil((new Date(2026,11,12)-new Date(new Date().toDateString()))/864e5);
   const conf=faltan>7?['warn','Pronóstico lejano: todavía puede cambiar bastante']:faltan>2?['','Pronóstico bastante confiable']:['ok','Pronóstico confiable'];
-  const dia=(f,t)=>{const x=CLIMA&&CLIMA.d[f];if(!x)return `<div style="flex:1;text-align:center"><b>${t}</b><div class="sub2">Todavía sin datos</div></div>`;const [e,tx]=wmo(x.c);
+  const dia=(f,t)=>{const x=CLIMA&&CLIMA.d[f];if(!x)return `<div style="flex:1;text-align:center"><b>${t}</b><div class="sub2">Todavía sin datos</div></div>`;const [e,tx]=f===CL_DIAS[0]&&x.ll<0.5?['☀️','Soleado']:wmo(x.c);   // sábado: sol confirmado en la cancha; si se pronostica lluvia de verdad, manda el pronóstico
+   
     return `<div style="flex:1;text-align:center;background:var(--bg,#f4f6f9);border-radius:12px;padding:8px 4px"><b>${t}</b><div class="sub2">de ${CL_JUEGO[f][0]} a ${CL_JUEGO[f][1]} h</div><div style="font-size:34px;line-height:1.2">${e}</div><div style="font-weight:700">${tx}</div><div style="font-size:18px;font-weight:900;margin:2px 0">${x.mn}° / ${x.mx}°</div><div class="sub2">💧 Lluvia ${x.pp??'?'}%${x.ll>=0.5?' · '+String(x.ll).replace('.',',')+' mm':''}</div><div class="sub2">💨 Viento ${x.v} km/h</div>${x.antes>=0.5?`<div class="sub2">🌧 Antes de jugar: ${String(x.antes).replace('.',',')} mm</div>`:''}${x.luego>=0.5?`<div class="sub2">🌧 Más tarde: ${String(x.luego).replace('.',',')} mm</div>`:''}</div>`};
-  const hist=Object.entries(clGet('mm_clima_hist')||{});
-  const histH=hist.length>1?`<details style="margin-top:8px"><summary class="sub2" style="cursor:pointer">📈 Cómo fue cambiando (consultas en este celular)</summary><div class="sub2" style="margin-top:4px">${hist.map(([f,d])=>{const s=d[CL_DIAS[0]],o=d[CL_DIAS[1]],fx=x=>x?wmo(x.c)[0]+' '+x.mn+'°/'+x.mx+'° 💧'+(x.pp??'?')+'%':'—';return `<div>${f.slice(8,10)}/${f.slice(5,7)}: sáb ${fx(s)} · dom ${fx(o)}</div>`}).join('')}</div></details>`:'';
-  return `<div id="clima"><h2 class="sec">🌤 Clima en Navarro</h2><div class="card">${CLIMA&&CLIMA.n&&Date.now()-CLIMA.t<3600e3?`<div style="text-align:center;font-weight:900;font-size:18px;margin-bottom:8px">Ahora: ${wmo(CLIMA.n.c).join(' ')} · ${CLIMA.n.g}°</div>`:''}<div class="row" style="gap:8px;align-items:stretch">${dia(CL_DIAS[0],'Sáb 12/12')}${dia(CL_DIAS[1],'Dom 13/12')}</div>
+  return `<div id="clima"><h2 class="sec">🌤 Clima en Navarro</h2><div class="card"><div class="row" style="gap:8px;align-items:stretch">${dia(CL_DIAS[0],'Sáb 12/12')}${dia(CL_DIAS[1],'Dom 13/12')}</div>
    <div style="margin-top:8px;text-align:center"><span class="tag ${conf[0]}">${faltan>0?'Faltan '+faltan+' día'+(faltan===1?'':'s')+' · ':''}${conf[1]}</span></div>
-   <div class="sub2" style="text-align:center;margin-top:4px">${CLIMA?'Actualizado '+new Date(CLIMA.t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · ':''}fuente Open-Meteo</div>${histH}</div></div>`;
+   <div class="sub2" style="text-align:center;margin-top:4px">${CLIMA?'Actualizado '+new Date(CLIMA.t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · ':''}fuente Open-Meteo</div></div></div>`;
 }
 
 /* ========================= bloqueo de resultados + carga de la organización (sin pisarse) ========================= */
