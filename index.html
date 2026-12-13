@@ -94,6 +94,15 @@ label.l{display:block;font-size:12px;color:var(--tx2);margin:10px 0 4px;font-wei
 .fg-tagline{position:relative;z-index:5;font-family:monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9fb0cc;margin-top:8px;text-align:center;opacity:0;animation:fg-word-in .5s ease 1.05s both}
 @media (prefers-reduced-motion:reduce){.fg-sash{animation:none;transform:rotate(-22deg) translateX(0)}.fg-wordmark,.fg-tagline{animation:none;opacity:1;transform:none}#fg-splash{animation-delay:.1s}}
 .fi{height:1em;width:1.5em;vertical-align:-.15em;border-radius:2px;object-fit:cover}
+.cm-lienzo{position:relative;width:1080px;height:1350px;overflow:hidden;color:#fff;font-family:'Roboto Condensed','Arial Narrow',sans-serif-condensed,sans-serif;font-weight:800;text-align:left}
+.cm-lienzo svg{position:absolute;left:0;top:0}.cm-lienzo path{fill:none;stroke:var(--c);stroke-width:5;stroke-linejoin:round}
+.cm-tit{text-align:center;font-size:80px;font-weight:900;text-transform:uppercase;color:var(--c);line-height:1;padding-top:46px;white-space:nowrap}.cm-sub{text-align:center;font-size:34px;letter-spacing:6px;margin-top:12px}
+.cm-p{position:absolute;left:18px;width:300px;height:104px;display:flex;align-items:center;gap:10px;background:#ffffff17;border:2px solid #ffffff40;border-radius:60px;padding:0 8px}
+.cm-p.cm-der{left:762px;flex-direction:row-reverse;text-align:right}.cm-p.cm-out{opacity:.4}
+.cm-face{width:88px;height:88px;flex:none;border-radius:50%;border:4px solid var(--c);background-color:#1a2a4d;background-size:250%;background-position:50% 17%;display:flex;align-items:center;justify-content:center;font-size:44px}
+.cm-nom{font-size:30px;line-height:1;white-space:nowrap;overflow:hidden}.cm-z{font-size:21px;color:#94a3b8;font-weight:600}
+.cm-n{position:absolute}.cm-n .cm-face,.cm-face.cm-camp{width:100%;height:100%}
+.cm-m{position:absolute;left:390px;width:300px;text-align:center;font-weight:900}
 </style></head><body>
 
 <div id="fg-splash" aria-hidden="true"><div class="fg-sash"></div><div class="fg-wordmark">Frigurso</div><div class="fg-tagline">FootGolf · Mundialito Elite 2026</div></div>
@@ -347,7 +356,7 @@ function pintar(){
   $('yo').textContent=S.ses?(S.ses.id?(S.by[S.ses.id]?S.by[S.ses.id].bandera+' '+S.by[S.ses.id].nombre.split(' ')[0]:'Yo'):(S.admin?'🛠 Org.':'👀 Espectador')):'';
   pintarBarra();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
-  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones,cargar:vCargar}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();
+  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones,cargar:vCargar}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();cuadroPintar();
 }
 function go(t){S.tab=t;pintar();window.scrollTo(0,0)}
 function selRonda(){const r=RONDAS[S.ri];return `<div class="selr"><button onclick="rondaMas(-1)">‹</button><div class="mid">${esc(r.t)} ▾</div><button onclick="rondaMas(1)">›</button></div>`}
@@ -786,6 +795,54 @@ async function refrescar(){if(S._ref)return;S._ref=true;const b=$('refbtn');if(b
   window.addEventListener('touchend',async()=>{if(y0==null)return;y0=null;const p=ptr();
     if(dy>LIM&&window.scrollY<=0){if(p){p.style.height='34px';p.textContent='↻ Actualizando…'}await refrescar()}off();dy=0},{passive:true});
 })();
+/* ========================= el camino a la final: cuadro dibujado de cada copa (solo lee los partidos) ========================= */
+const CM_COL={D:'#38bdf8',O:'#ffd000',P:'#cbd5e1',B:'#f59e5b'};
+let CM={l:null,z:false,h:''};
+const cmGana=m=>m&&m.estado==='confirmado'&&!m.empate?m.ganador_id:null;
+const cmFase=(l,f)=>S.matches.filter(m=>m.copa===l&&m.fase===f).sort((a,b)=>a.orden-b.orden);
+function cmFoto(p,cls){const f=foto(p);return `<div class="cm-face ${cls||''}"${f?` style="background-image:url(${f})"`:''}>${f?'':(p?p.fh:'')}</div>`}
+function cuadrosCardHTML(){
+  try{
+    if(!S.matches.some(m=>m.fase==='R16'&&m.a_id&&m.b_id))return '';
+    return `<h2 class="sec">🏆 El camino a la final</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 12px">${COPAS.map(c=>{const w=cmGana(cmFase(c.l,'F')[0]),p=w&&S.by[w];
+      return `<div onclick="cuadroAbrir('${c.l}')" style="border-radius:14px;padding:12px 8px;text-align:center;color:#fff;cursor:pointer;background:${c.bg}"><div style="font-size:28px">${c.i}</div><b style="font-size:16px">Copa ${c.k}</b><div style="font-size:12px;opacity:.9">${p?'👑 '+esc(p.nombre):'Ver el cuadro'}</div></div>`}).join('')}</div>`;
+  }catch(e){console.error(e);return ''}
+}
+function cuadroSVG(l){
+  const c=copaDe(l),col=CM_COL[l],oct=cmFase(l,'R16'),Y=i=>285+i*122+Math.floor(i/2)*14+Math.floor(i/4)*22;
+  const ps=oct.flatMap(m=>[[S.by[m.a_id],m],[S.by[m.b_id],m]]),X=(x,s)=>s?1080-x:x;
+  let ch='',sv='',nodos='';
+  const nodo=(x,y,s,w,d)=>{const p=w&&S.by[w];if(p)nodos+=`<div class="cm-n" style="left:${X(x,s)-d/2}px;top:${y-d/2}px;width:${d}px;height:${d}px">${cmFoto(p)}</div>`};
+  const gan=[oct,cmFase(l,'QF'),cmFase(l,'SF')].map(a=>a.map(cmGana));
+  for(const s of [0,1]){
+    for(let i=0;i<8;i++){const [p,m]=ps[s*8+i]||[];const w=cmGana(m),nom=p?esc(p.nombre).replace(' ','<br>'):'Por<br>definir';
+      ch+=`<div class="cm-p${w&&p&&w!==p.id?' cm-out':''}${s?' cm-der':''}" style="top:${Y(i)-52}px">${cmFoto(p)}<div style="flex:1;min-width:0"><div class="cm-nom">${nom}</div><div class="cm-z">${p?'Zona '+esc(p.grupo):''}</div></div></div>`}
+    let ys=[0,1,2,3,4,5,6,7].map(Y),x=318;
+    [366,420,474].forEach((nx,r)=>{const out=[];for(let i=0;i<ys.length;i+=2){const y=(ys[i]+ys[i+1])/2;
+      sv+=`<path d="M${X(x,s)} ${ys[i]}H${X(nx,s)}V${ys[i+1]}H${X(x,s)}M${X(nx,s)} ${y}H${X(nx+(r<2?18:66),s)}"/>`;
+      nodo(nx,y,s,gan[r][s*(4>>r)+i/2],r<2?62:74);out.push(y)}ys=out;x=nx+18});
+  }
+  const my=(Y(3)+Y(4))/2,fin=cmGana(cmFase(l,'F')[0]),camp=fin&&S.by[fin];
+  return `<div class="cm-lienzo" style="--c:${col};background:radial-gradient(circle at 50% 55%,${col}55 0,transparent 48%),#0b1030">
+    <div class="cm-tit">${c.i} Copa ${c.k}</div><div class="cm-sub">EL CAMINO A LA FINAL</div>
+    <svg width="1080" height="1350">${sv}</svg>${ch}${nodos}
+    <div class="cm-m" style="top:${my-250}px;font-size:140px">🏆</div><div class="cm-m" style="top:${my-90}px;font-size:40px;color:${col}">FINAL</div>
+    <div class="cm-m" style="top:${my+55}px;font-size:30px;line-height:1.1">CAMPEÓN${camp?`<div style="width:150px;height:150px;margin:12px auto 8px">${cmFoto(camp,'cm-camp')}</div><div style="font-size:40px;color:${col}">${esc(camp.nombre)}</div>`:`<br><span style="font-size:46px;color:${col}">¿ ?</span>`}</div></div>`;
+}
+function cuadroAbrir(l){CM={l,z:false,h:''};abrirSheet('<button class="x" onclick="cerrar()">✕</button><div id="cmBox"></div>');cuadroPintar()}
+function cuadroCopa(l){CM.l=l;cuadroPintar()}
+function cuadroZoom(){CM.z=!CM.z;CM.h='';cuadroPintar()}
+function cuadroPintar(){
+  const box=$('cmBox');if(!box||$('sheet').classList.contains('hide'))return;
+  try{
+    const s=(box.parentNode.clientWidth-32)/1080*(CM.z?2.2:1);
+    const h=`<h3>El camino a la final</h3><div style="display:flex;gap:6px;margin:8px 0">${COPAS.map(c=>`<button class="btn sm ${c.l===CM.l?'':'gris'}" style="flex:1;padding-left:2px;padding-right:2px" onclick="cuadroCopa('${c.l}')">${c.i} ${c.k}</button>`).join('')}</div>
+      <div class="sub2" style="margin-bottom:6px">${CM.z?'Deslizá para recorrerlo · tocá para achicar':'Tocá el cuadro para agrandarlo'}</div>
+      <div style="overflow:auto;border-radius:12px" onclick="cuadroZoom()"><div style="width:${1080*s}px;height:${1350*s}px;overflow:hidden"><div style="transform:scale(${s});transform-origin:0 0;width:1080px">${cuadroSVG(CM.l)}</div></div></div>`;
+    if(h!==CM.h){CM.h=h;box.innerHTML=h}
+  }catch(e){console.error(e);box.innerHTML='<div class="msg">No se pudo dibujar el cuadro. Mirá los cruces en Posiciones → Copas.</div>'}
+}
+
 function vTorneo(){
   const conf=S.matches.filter(m=>m.estado==='confirmado').length,cd=cuenta();
   let h=onlineHTML()+sorteoVivoHTML()+tuZonaHTML();
@@ -796,6 +853,7 @@ function vTorneo(){
       return `<div class="card" onclick="detalle(${m.id})"><div class="meta"><span>${esc(lbl(m))}</span><span>${esc(fechaTxt(m))}</span></div><div class="row sb"><div><b style="font-size:16px">vs ${r?r.fh+' '+esc(r.nombre):esc(slotTxt(m.a_id===S.ses.id?m.slot_b:m.slot_a))}</b><div class="sub2">${r?esc(r.pais):'Rival por definir'}</div></div>${m.a_id&&m.b_id?acc:''}</div></div>`}).join(''):'<div class="msg ok">No tenés partidos pendientes ahora. ¡Atento a la próxima ronda!</div>';
   }
   h+=presRivalHTML();
+  h+=cuadrosCardHTML();
   h+=climaHTML();climaCargar();
   if(hayCampeon())h+=`<div onclick="go('campeones')" style="margin:12px;border-radius:16px;padding:16px;background:linear-gradient(135deg,#3a2a00,#c99a1a 60%,#ffe27a);color:#1b1300;cursor:pointer;box-shadow:0 6px 22px rgba(201,154,26,.4)"><div style="font-size:12px;letter-spacing:.14em;font-weight:900;color:#fff3c4">🏆 SALÓN DE CAMPEONES</div><div style="font-size:19px;font-weight:900;margin:4px 0 8px;color:#fff">¡Felicitaciones, campeones!</div><div style="display:flex;gap:6px">${COPAS.filter(c=>podio(c.l)).map(c=>{const p=S.by[podio(c.l)[1]];return `<div style="flex:1;min-width:0;background:rgba(255,255,255,.85);border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:18px">${c.i}</div><div style="font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nombre)}</div><div style="font-size:10px">${esc(p.pais)}</div></div>`}).join('')}</div><div style="text-align:right;font-weight:900;margin-top:8px;color:#fff">Ver podios y festejos ›</div></div>`;
   if(S.ses&&!S.ses.id&&!S.admin)h+=`<div class="msg" style="margin:12px">👀 Estás como espectador. Para ver y cargar <b>tus partidos</b>, tocá <b>Más → Entrar con mi nombre</b> y poné tu PIN.</div>`;
