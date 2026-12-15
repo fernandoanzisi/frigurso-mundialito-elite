@@ -356,7 +356,7 @@ function pintar(){
   $('yo').textContent=S.ses?(S.ses.id?(S.by[S.ses.id]?S.by[S.ses.id].bandera+' '+S.by[S.ses.id].nombre.split(' ')[0]:'Yo'):(S.admin?'🛠 Org.':'👀 Espectador')):'';
   pintarBarra();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
-  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones,cargar:vCargar}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();cuadroPintar();
+  const f={torneo:vTorneo,vivo:vVivo,pos:vPos,pron:vPron,fix:vFix,mas:vMas,campeones:vCampeones,balance:vBalance,cargar:vCargar}[S.tab]||vTorneo;$('main').innerHTML=f();if(S.ses&&S.ses.id)chequearFestejo();if(S.tab==='mas'&&S.admin)paresPintar();cuadroPintar();
 }
 function go(t){S.tab=t;pintar();window.scrollTo(0,0)}
 function selRonda(){const r=RONDAS[S.ri];return `<div class="selr"><button onclick="rondaMas(-1)">‹</button><div class="mid">${esc(r.t)} ▾</div><button onclick="rondaMas(1)">›</button></div>`}
@@ -457,7 +457,7 @@ function detalle(id){
     $('pkd').innerHTML=`🎯 Pronósticos (${t}): <b>${A.cd} ${pc(c.A)}</b>${m.fase==='G'?` · Empate ${pc(c.E)}`:''} · <b>${Bq.cd} ${pc(c.B)}</b>`}).catch(()=>{});
 }
 function abrirSheet(h){$('sheetIn').innerHTML=h;$('sheet').classList.remove('hide')}
-function cerrar(){$('sheetIn').querySelectorAll('video').forEach(v=>v.pause());if(typeof _ytP!=='undefined'&&_ytP){try{_ytP.destroy()}catch(e){}_ytP=null}$('sheet').classList.add('hide');$('sheet').style.zIndex=''}
+function cerrar(){$('sheetIn').querySelectorAll('video').forEach(v=>v.pause());$('sheetIn').querySelectorAll('iframe.vivo').forEach(f=>f.remove());if(typeof _ytP!=='undefined'&&_ytP){try{_ytP.destroy()}catch(e){}_ytP=null}$('sheet').classList.add('hide');$('sheet').style.zIndex=''}
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')cerrar()});
 
 function formRes(id,adm,pre){
@@ -843,9 +843,14 @@ function cuadroPintar(){
   }catch(e){console.error(e);box.innerHTML='<div class="msg">No se pudo dibujar el cuadro. Mirá los cruces en Posiciones → Copas.</div>'}
 }
 
+/* ---- la final en vivo (YouTube): la enciende y apaga la organización con mm_config 'vivo_final' ---- */
+const YT_CANAL_ID='UCxgFmdw0nikRge15VeBdHfQ';
+function vivoFinalHTML(){return S.cfg&&S.cfg.vivo_final===true?`<div class="card" style="margin:12px;border:2px solid #ff0000;cursor:pointer" onclick="vivoFinalAbrir()"><b style="font-size:17px"><span style="color:#ff0000">●</span> LA FINAL EN VIVO</b><div class="sub2">Tocá para verla acá</div></div>`:''}
+function vivoFinalAbrir(){abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3><span style="color:#ff0000">●</span> La final en vivo</h3><iframe class="vivo" src="https://www.youtube.com/embed/live_stream?channel=${YT_CANAL_ID}&autoplay=1&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000"></iframe>${btnYT('▶ Abrir en YouTube')}<div class="sub2" style="text-align:center;margin-top:6px">Si no se ve, abrilo en YouTube</div>`)}
+
 function vTorneo(){
   const conf=S.matches.filter(m=>m.estado==='confirmado').length,cd=cuenta();
-  let h=onlineHTML()+sorteoVivoHTML()+tuZonaHTML();
+  let h=onlineHTML()+vivoFinalHTML()+sorteoVivoHTML()+tuZonaHTML();
   if(S.ses&&S.ses.id){
     const mios=S.matches.filter(m=>soyDe(m)&&m.estado!=='confirmado').sort((a,b)=>a.id-b.id);
     h+='<h2 class="sec">Mis partidos</h2>';
@@ -855,6 +860,7 @@ function vTorneo(){
   h+=presRivalHTML();
   h+=cuadrosCardHTML();
   h+=climaHTML();climaCargar();
+  h+=balCardHTML();
   if(hayCampeon())h+=`<div onclick="go('campeones')" style="margin:12px;border-radius:16px;padding:16px;background:linear-gradient(135deg,#3a2a00,#c99a1a 60%,#ffe27a);color:#1b1300;cursor:pointer;box-shadow:0 6px 22px rgba(201,154,26,.4)"><div style="font-size:12px;letter-spacing:.14em;font-weight:900;color:#fff3c4">🏆 SALÓN DE CAMPEONES</div><div style="font-size:19px;font-weight:900;margin:4px 0 8px;color:#fff">¡Felicitaciones, campeones!</div><div style="display:flex;gap:6px">${COPAS.filter(c=>podio(c.l)).map(c=>{const p=S.by[podio(c.l)[1]];return `<div style="flex:1;min-width:0;background:rgba(255,255,255,.85);border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:18px">${c.i}</div><div style="font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nombre)}</div><div style="font-size:10px">${esc(p.pais)}</div></div>`}).join('')}</div><div style="text-align:right;font-weight:900;margin-top:8px;color:#fff">Ver podios y festejos ›</div></div>`;
   if(S.ses&&!S.ses.id&&!S.admin)h+=`<div class="msg" style="margin:12px">👀 Estás como espectador. Para ver y cargar <b>tus partidos</b>, tocá <b>Más → Entrar con mi nombre</b> y poné tu PIN.</div>`;
   h+=`<div style="margin:12px"><img src="flyer-inicio.jpg" alt="¡Damos inicio! 1º Mundialito Match Play Elite 2026" style="width:100%;border-radius:14px;display:block;box-shadow:0 6px 22px rgba(0,0,0,.25)" onclick="visor('flyer-inicio.jpg')"></div>
@@ -1003,10 +1009,154 @@ async function placa(id,l,n){const p=S.by[id],c=copaDe(l);if(!p||!c)return;toast
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Mundialito Elite 2026',text:`${PUESTO_TXT[n].t} ${p.nombre} (${p.pais}) · Copa ${c.k} · 1º Mundialito Match Play Elite 2026`});return}catch(e){if(e&&e.name==='AbortError')return}}
   const u=URL.createObjectURL(blob);$('sheet').style.zIndex=600;abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>Placa de ${esc(p.nombre)}</h3><img src="${u}" style="width:100%;border-radius:12px;margin-top:8px"><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${u}" download="${nom}">⬇ Descargar imagen</a>`)}
 
+/* ========================= BALANCE DEL TORNEO: estadísticas, premios, continentes, prode, jugador, cara a cara y álbum (todo calculado con los resultados confirmados) ========================= */
+const BAL_SECC=[['num','📊','Números'],['prem','🏅','Premios'],['cont','🌍','Continentes'],['prode','🎯','Prode'],['yo','🙋','Mi torneo'],['vs','⚔','Cara a cara'],['alb','🖼','Álbum']];
+const BAL_ORD=['G','R16','QF','SF','S5','P5','T3','F'];
+function balDatos(){
+  const ms=S.matches.filter(m=>m.estado==='confirmado'&&m.a_id&&m.b_id),key=ms.length+':'+S.players.length+':'+ms.reduce((a,m)=>a+m.id*((m.a_score||0)+1)+(m.ganador_id||0),0);
+  if(balDatos.k===key)return balDatos.v;
+  const J={};S.players.forEach(p=>J[p.id]={p,id:p.id,pj:0,g:0,e:0,pp:0,hf:0,hc:0,defin:0,aj:0,zp:0,zg:0,copa:null,puesto:null});
+  ms.forEach(m=>{[[m.a_id,m.a_score,m.b_score],[m.b_id,m.b_score,m.a_score]].forEach(([y,f,c])=>{const j=J[y];if(!j)return;
+    const r=!m.ganador_id?'E':m.ganador_id===y?'G':'P';j.pj++;j[r==='G'?'g':r==='E'?'e':'pp']++;j.hf+=f||0;j.hc+=c||0;if(m.def_tipo)j.defin++;if(Math.abs((f||0)-(c||0))<=1)j.aj++;
+    if(m.copa)j.copa=m.copa;if(m.fase==='G'){j.zp+=r==='G'?3:r==='E'?1:0;if(r==='G')j.zg++}})});
+  COPAS.forEach(c=>{const f=copaFinal(c.l);Object.keys(f).forEach(n=>{if(f[n]&&J[f[n]]){J[f[n]].puesto=+n;J[f[n]].copa=c.l}})});
+  const L=Object.values(J).filter(j=>j.pj>0);
+  const cont={};L.forEach(j=>{const c=j.p.continente;cont[c]=cont[c]||{n:0,g:0,pj:0,camp:0,pod:0,xg:0,xe:0,xp:0};const d=cont[c];d.n++;d.g+=j.g;d.pj+=j.pj;if(j.puesto===1)d.camp++;if(j.puesto&&j.puesto<=3)d.pod++});
+  ms.forEach(m=>{const a=J[m.a_id],b=J[m.b_id];if(!a||!b||a.p.continente===b.p.continente)return;[[a,b],[b,a]].forEach(([y])=>{const d=cont[y.p.continente];if(!m.ganador_id)d.xe++;else if(m.ganador_id===y.id)d.xg++;else d.xp++})});
+  const mar={};ms.forEach(m=>{const k=Math.min(m.margen||0,7);mar[k]=(mar[k]||0)+1});
+  const v={J,L,ms,cont,mar,hoyos:ms.reduce((a,m)=>a+(m.a_score||0)+(m.b_score||0),0)};balDatos.k=key;balDatos.v=v;return v}
+const balEtapa=j=>j.puesto===1?'Campeón':j.puesto===2?'Subcampeón':j.puesto?j.puesto+'º puesto':'Octavos de final';
+const balCopa=j=>j.copa?COPAS.find(c=>c.l===j.copa):null;
+function balJ(id,ex){return `<a onclick="balVer(${id})" style="font-weight:800;color:var(--tx);cursor:pointer;text-decoration:none;${ex||''}">${(S.by[id]||{}).fh||''} ${esc((S.by[id]||{}).nombre||'—')}</a>`}
+function balVer(id){S.balJ=id;S.balSec='yo';S.tab='balance';pintar();window.scrollTo(0,0)}
+function balSec(s){S.balSec=s;pintar();window.scrollTo(0,0)}
+function balBar(lab,val,max,col,txt){const w=max?Math.max(2,Math.round(100*val/max)):0;return `<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px"><div style="width:92px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700">${lab}</div><div style="flex:1;background:#eef0f3;border-radius:6px;height:20px;overflow:hidden"><div style="width:${w}%;height:100%;background:${col||'var(--rojo)'};border-radius:6px"></div></div><div style="width:58px;flex:none;text-align:right;font-weight:800">${txt!=null?txt:val}</div></div>`}
+function balTile(n,t,ic){return `<div style="flex:1 1 30%;min-width:96px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:10px 6px;text-align:center"><div style="font-size:18px">${ic||''}</div><div style="font-size:22px;font-weight:900;color:var(--rojo)">${n}</div><div class="sub2" style="font-size:11px">${t}</div></div>`}
+function balTop(l,f,fmt,n){return l.slice().sort(f).slice(0,n||8).map((j,i)=>`<div class="row sb" style="padding:6px 0;border-top:${i?'1px solid var(--bd)':'0'};flex-wrap:nowrap"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="sub2" style="display:inline-block;width:22px">${i+1}º</span>${balJ(j.id)}</span><b>${fmt(j)}</b></div>`).join('')}
+function balSel(id,fn,ex){const l=S.players.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));return `<select onchange="${fn}(+this.value)" style="width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;font-size:15px;background:#fff;font-weight:700"><option value="">${ex||'Elegí un jugador…'}</option>${l.map(p=>`<option value="${p.id}"${p.id===id?' selected':''}>${p.fh} ${esc(p.nombre)} · ${esc(p.pais)}</option>`).join('')}</select>`}
+
+function vBalance(){
+  try{localStorage.setItem('mm_bal_nov','1')}catch(e){}
+  const D=balDatos(),sec=S.balSec||'num';
+  if(!D.L.length)return `<div class="hero"><div class="big">📊 BALANCE DEL TORNEO</div><div class="sub">Se arma solo con los resultados confirmados.</div></div>`;
+  let h=`<div class="hero" style="background:linear-gradient(135deg,#7a1020,#D7263D 60%,#ff7a8a)"><div style="font-size:12px;letter-spacing:.14em;font-weight:800;opacity:.9">1º MUNDIALITO MATCH PLAY ELITE 2026</div><div class="big" style="margin-top:4px">📊 BALANCE DEL TORNEO</div><div class="sub" style="color:#ffe3e6">Así se jugó: números, premios, continentes, prode y el recorrido de cada uno.</div></div>`;
+  h+=`<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 12px 6px">${BAL_SECC.map(([k,i,t])=>`<button onclick="balSec('${k}')" style="flex:none;border:1px solid ${k===sec?'var(--rojo)':'var(--bd)'};background:${k===sec?'var(--rojo)':'#fff'};color:${k===sec?'#fff':'var(--tx)'};border-radius:99px;padding:8px 13px;font-weight:800;font-size:13px">${i} ${t}</button>`).join('')}</div>`;
+  h+=({num:balNum,prem:balPrem,cont:balCont,prode:balProde,yo:balYo,vs:balVs,alb:balAlb}[sec]||balNum)(D);
+  h+=`<div style="margin:14px 12px 0"><button class="btn gris full" style="width:100%" onclick="go('campeones')">🏆 Ver el Salón de Campeones</button></div>`;
+  return h}
+
+function balNum(D){
+  const goleadas=D.ms.filter(m=>(m.margen||0)>=5).length,ezona=D.ms.filter(m=>m.fase==='G'&&!m.ganador_id).length,defs=D.ms.filter(m=>m.def_tipo).length;
+  let h=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 12px">${balTile(D.L.length,'jugadores','👥')}${balTile(D.ms.length,'partidos','⛳')}${balTile(D.hoyos,'hoyos jugados','🕳')}${balTile(ezona,'empates en zonas','🤝')}${balTile(defs,'definidos en la cancha','⚖')}${balTile(goleadas,'goleadas (5+ hoyos)','💥')}</div>`;
+  const mx=Math.max(...Object.values(D.mar),1);
+  h+=`<h2 class="sec">Cómo se definieron los partidos</h2><div class="card">${[0,1,2,3,4,5,6,7].filter(k=>D.mar[k]).map(k=>balBar(k===0?'Empate (definido)':k===7?'7 o más hoyos':k+(k===1?' hoyo':' hoyos'),D.mar[k],mx,k===0?'#e0a100':k>=5?'#D7263D':'#5FB0E8')).join('')}<div class="sub2" style="margin-top:6px">Diferencia de hoyos entre ganador y perdedor.</div></div>`;
+  h+=`<h2 class="sec">Ronda por ronda</h2><div class="card"><div class="row sb sub2" style="font-weight:800;border-bottom:1px solid var(--bd);padding-bottom:4px;flex-wrap:nowrap"><span style="flex:1">Ronda</span><span style="width:56px;text-align:right">Partidos</span><span style="width:56px;text-align:right">Hoyos</span><span style="width:62px;text-align:right">Dif. media</span></div>${BAL_ORD.map(f=>{const l=D.ms.filter(m=>m.fase===f);if(!l.length)return'';const hy=l.reduce((a,m)=>a+m.a_score+m.b_score,0),dm=l.reduce((a,m)=>a+(m.margen||0),0)/l.length;return `<div class="row sb" style="padding:6px 0;border-top:1px solid var(--bd);flex-wrap:nowrap"><b style="flex:1">${FASE_N[f]}</b><span style="width:56px;text-align:right">${l.length}</span><span style="width:56px;text-align:right">${hy}</span><span style="width:62px;text-align:right">${dm.toFixed(1)}</span></div>`}).join('')}</div>`;
+  h+=`<h2 class="sec">Mayor diferencia de hoyos</h2><div class="card">${balTop(D.L,(a,b)=>(b.hf-b.hc)-(a.hf-a.hc)||b.hf-a.hf,j=>(j.hf-j.hc>0?'+':'')+(j.hf-j.hc))}</div>`;
+  h+=`<h2 class="sec">Más hoyos ganados</h2><div class="card">${balTop(D.L,(a,b)=>b.hf-a.hf||a.pj-b.pj,j=>j.hf+' <span class="sub2">en '+j.pj+' PJ</span>')}</div>`;
+  const gol=D.ms.slice().sort((a,b)=>(b.margen||0)-(a.margen||0)||b.id-a.id).slice(0,5);
+  h+=`<h2 class="sec">Las mayores goleadas</h2><div class="card">${gol.map((m,i)=>{const w=m.ganador_id,l=w===m.a_id?m.b_id:m.a_id,pw=w===m.a_id?m.a_score:m.b_score,pl=w===m.a_id?m.b_score:m.a_score;return `<div class="row sb" style="padding:7px 0;border-top:${i?'1px solid var(--bd)':'0'};flex-wrap:nowrap"><span style="flex:1;min-width:0;font-size:13px">${balJ(w)} <span class="sub2">a</span> ${balJ(l,'font-weight:600')}<div class="sub2">${m.fase==='G'?'Zona '+(m.grupo||''):FASE_N[m.fase]}</div></span><b style="font-size:17px;color:var(--rojo)">${pw}–${pl}</b></div>`}).join('')}</div>`;
+  h+=`<h2 class="sec">Los campeones</h2><div class="card">${COPAS.filter(c=>podio(c.l)).map(c=>{const f=podio(c.l);return `<div class="row" style="padding:6px 0;flex-wrap:nowrap"><span style="font-size:22px">${c.i}</span><div style="flex:1;min-width:0"><div class="sub2">Copa ${c.k}</div>${balJ(f[1])}</div><span class="sub2">sub: ${esc((S.by[f[2]]||{}).nombre||'')}</span></div>`}).join('')||'<span class="sub2">Todavía no hay finales jugadas.</span>'}</div>`;
+  return h+agradecimientos()}
+
+function balPremios(D){
+  const L=D.L,P=[],pr=prodeFilas();
+  const camps=L.filter(j=>j.puesto===1);if(camps.length){const mn=Math.min(...camps.map(j=>j.zp)),l=camps.filter(j=>j.zp===mn);
+    P.push({i:'💥',t:'El Batacazo',l,s:'de abajo a campeón',d:j=>`${j.zg} ${j.zg===1?'ganado':'ganados'} de 3 en la zona (${j.zp} pts) y campeón de la Copa ${balCopa(j).k}.`})}
+  const mu=L.filter(j=>j.pj>=5);if(mu.length){const mn=Math.min(...mu.map(j=>j.hc/j.pj)),l=mu.filter(j=>j.hc/j.pj===mn);P.push({i:'🧱',t:'La Muralla',l,s:'los que menos hoyos cedieron',d:j=>`${j.hc} hoyos cedidos en ${j.pj} partidos.`})}
+  const re=Math.max(...L.map(j=>j.e+j.defin));if(re>0)P.push({i:'🤝',t:'El Rey del Empate',l:L.filter(j=>j.e+j.defin===re),s:'nadie lo pudo separar',d:j=>`${j.e+j.defin} de sus ${j.pj} partidos terminaron igualados.`});
+  if(pr.length&&pr[0].puntos>0){const t=pr[0];P.push({i:'🔮',t:'El Adivino',l:[D.J[t.player_id]].filter(Boolean),s:'campeón del prode',d:()=>`${t.puntos} puntos y ${t.exactos} resultados exactos.`})}
+  const md=Math.max(...L.map(j=>j.hf-j.hc));P.push({i:'📈',t:'Mayor diferencia',l:L.filter(j=>j.hf-j.hc===md),s:'el que más hoyos sacó de ventaja',d:j=>`+${j.hf-j.hc} hoyos (${j.hf} a favor, ${j.hc} en contra).`});
+  const pf=L.filter(j=>j.pj>=7&&j.g===j.pj);if(pf.length)P.push({i:'⭐',t:'Campeón perfecto',l:pf,s:'ganó todo',d:j=>`${j.g} ganados de ${j.pj}.`});
+  const inv=L.filter(j=>j.pj>=5&&j.pp===0&&!pf.includes(j));if(inv.length)P.push({i:'🛡',t:'Invictos',l:inv,s:'no perdieron nunca',d:j=>`${j.g} ganados y ${j.e+j.defin} igualados en ${j.pj}.`});
+  const aj=Math.max(...L.map(j=>j.aj));P.push({i:'⚔',t:'El más peleador',l:L.filter(j=>j.aj===aj),s:'partidos definidos por 1 hoyo o menos',d:j=>`${j.aj} de ${j.pj} partidos muy parejos.`});
+  const hf=Math.max(...L.map(j=>j.hf));P.push({i:'🎯',t:'El que más hoyos ganó',l:L.filter(j=>j.hf===hf),s:'más hoyos a favor',d:j=>`${j.hf} hoyos ganados en ${j.pj} partidos.`});
+  return P}
+function balPrem(D){
+  return `<div class="sub2" style="margin:10px 14px 0">Los premios se calculan solos con los resultados cargados por la organización.</div>`+balPremios(D).map((p,k)=>`<div class="card" style="${k<4?'border:2px solid #e0b84a;background:linear-gradient(135deg,#fffdf4,#fff3cf)':''}"><div class="row" style="flex-wrap:nowrap"><div style="font-size:34px">${p.i}</div><div style="flex:1;min-width:0"><div style="font-weight:900;font-size:16px">${p.t}</div><div class="sub2">${p.s}</div></div></div>${p.l.map(j=>`<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd)">${balJ(j.id,'font-size:15px')} <span class="sub2">· ${esc(j.p.pais)}</span><div class="sub2" style="color:var(--tx2)">${p.d(j)}</div></div>`).join('')}</div>`).join('')}
+
+function balCont(D){
+  const cs=Object.keys(D.cont).map(c=>{const d=D.cont[c],x=d.xg+d.xe+d.xp;return Object.assign({c},d,{pct:d.pj?100*d.g/d.pj:0,xpct:x?100*d.xg/x:0,x})}).sort((a,b)=>b.xpct-a.xpct),col={Europa:'#2f6fd0','América':'#1f9d55','África':'#e0a100',Asia:'#D7263D','Oceanía':'#8a4fd0'};
+  const mejor=cs[0];
+  let h=`<div class="hero" style="background:linear-gradient(135deg,#0b1220,#1a2a4d)"><div class="sub" style="margin:0">EL CONTINENTE MÁS FUERTE</div><div class="big" style="margin-top:4px">${mejor.c}</div><div class="sub" style="color:#cfd8e6">ganó el ${mejor.xpct.toFixed(0)}% de sus partidos contra jugadores de otros continentes</div></div>`;
+  h+=`<h2 class="sec">Duelo de continentes</h2><div class="card"><div class="sub2" style="margin-bottom:4px">% de victorias en cruces entre continentes distintos</div>${cs.map(d=>balBar(d.c,d.xpct,100,col[d.c],d.xpct.toFixed(0)+'%')).join('')}</div>`;
+  h+=`<h2 class="sec">Cada continente</h2>`+cs.map(d=>`<div class="card"><div class="row sb"><b style="font-size:15px">${d.c}</b><span class="sub2">${d.n} jugadores</span></div><div style="display:flex;gap:6px;margin-top:8px">${balTile(d.pct.toFixed(0)+'%','victorias totales')}${balTile(d.camp,'campeones','🏆')}${balTile(d.pod,'en el podio','🥇')}</div><div class="sub2" style="margin-top:6px">Entre continentes: ${d.xg} ganados · ${d.xe} empates · ${d.xp} perdidos</div></div>`).join('');
+  return h}
+
+function balProde(D){
+  const rk=prodeFilas();if(!rk.length||!rk[0].puntos)return `<div class="card sub2">El prode todavía no tiene puntos.</div>`;
+  const row=(r,i)=>`<div class="row sb" style="padding:6px 0;border-top:${i?'1px solid var(--bd)':'0'};flex-wrap:nowrap"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="sub2" style="display:inline-block;width:26px">${i+1}º</span>${balJ(r.player_id)}</span><span class="sub2" style="margin-right:8px">${r.exactos} exactos</span><b style="width:42px;text-align:right">${r.puntos}</b></div>`;
+  const mxE=Math.max(...rk.map(r=>r.exactos)),ex=rk.filter(r=>r.exactos===mxE);
+  let h=`<div style="display:flex;gap:6px;margin:10px 12px 0">${[1,0,2].map(i=>{const r=rk[i];if(!r)return'';const p=S.by[r.player_id];return `<div onclick="balVer(${r.player_id})" style="flex:${i===0?1.2:1};background:${i===0?'linear-gradient(135deg,#c99a1a,#ffe27a)':'#fff'};border:1px solid var(--bd);border-radius:12px;padding:10px 4px;text-align:center;cursor:pointer;align-self:flex-end"><div style="font-size:22px">${['🥇','🥈','🥉'][i]}</div>${fotoHTML(p,'62px','margin:4px auto')}<div style="font-weight:900;font-size:12px;margin-top:4px">${esc(p.nombre)}</div><div style="font-size:18px;font-weight:900;color:var(--rojo)">${r.puntos}</div><div class="sub2" style="font-size:10px">puntos</div></div>`}).join('')}</div>`;
+  h+=`<div class="card" style="margin-top:10px"><b>🎯 Más resultados exactos:</b> ${ex.map(r=>balJ(r.player_id)).join(', ')} <span class="sub2">· ${mxE} exactos</span></div>`;
+  h+=`<h2 class="sec">Tabla final del prode</h2><div class="card">${rk.slice(0,20).map(row).join('')}<details style="margin-top:6px"><summary style="font-weight:800;color:var(--rojo);cursor:pointer;padding:6px 0">Ver los 64</summary>${rk.slice(20).map((r,i)=>row(r,i+20)).join('')}</details></div><div class="sub2" style="margin:0 14px">Exacto 3 puntos · ganador 1 punto. Desempate: más aciertos y sorteo.</div>`;
+  return h}
+
+function balYo(D){
+  const id=S.balJ||(S.ses&&S.ses.id)||0,j=D.J[id];
+  let h=`<div style="margin:10px 12px 0">${balSel(id,'balElegir','Elegí un jugador para ver su torneo…')}</div>`;
+  if(!j)return h+`<div class="card sub2" style="text-align:center">Elegí un jugador para ver su balance. ${S.ses&&S.ses.id?'':'Si entrás con tu nombre, se abre solo el tuyo.'}</div>`;
+  const p=j.p,c=balCopa(j),pr=prodeFilas(),ix=pr.findIndex(r=>r.player_id===id),r=pr[ix],pm=j.puesto&&j.puesto<=6&&c?PREMIOS[c.k][j.puesto-1]:0;
+  h+=`<div class="card" style="background:linear-gradient(135deg,#0b1220,#1a2a4d);color:#fff;border:0"><div class="row" style="flex-wrap:nowrap;gap:12px">${fotoHTML(p,'92px','flex:none')}<div style="min-width:0"><div style="font-size:19px;font-weight:900;line-height:1.1">${esc(p.nombre)}</div><div style="color:#cfd8e6">${p.fh} ${esc(p.pais)} · ${esc(p.continente)}</div><div style="margin-top:6px;display:inline-block;background:${c?c.c:'#555'};border-radius:99px;padding:4px 10px;font-weight:800;font-size:12px">${c?c.i+' Copa '+c.k+' · ':''}${balEtapa(j)}</div>${pm?`<div style="margin-top:4px;font-size:12px;color:#ffe27a">Premio ${$m(pm)}</div>`:''}</div></div></div>`;
+  h+=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 12px">${balTile(j.pj,'partidos')}${balTile(j.g,'ganados','✅')}${balTile(j.e,'empates','🤝')}${balTile(j.pp,'perdidos','❌')}${balTile((j.hf-j.hc>0?'+':'')+(j.hf-j.hc),'dif. de hoyos')}${balTile(j.hf+' / '+j.hc,'a favor / en contra')}</div>`;
+  if(r)h+=`<div class="card"><b>🎯 Prode:</b> puesto ${ix+1}º de ${pr.length} · ${r.puntos} puntos · ${r.exactos} exactos</div>`;
+  const cam=caminoAlTitulo(id);h+=`<h2 class="sec">Mi camino</h2><div class="card" style="padding:4px 12px">${cam||'<span class="sub2">Sin partidos.</span>'}</div>`;
+  h+=`<div class="row" style="margin:10px 12px"><button class="btn" style="flex:1" onclick="balPlaca(${id})">📤 Compartir mi balance</button><button class="btn gris" style="flex:1" onclick="S.balA=${id};balSec('vs')">⚔ Cara a cara</button></div>`;
+  return h}
+function balElegir(id){S.balJ=id||0;pintar()}
+
+function balVs(D){
+  const a=D.J[S.balA],b=D.J[S.balB];
+  let h=`<div style="margin:10px 12px 0">${balSel(S.balA,'balEA','Jugador 1…')}<div style="text-align:center;font-weight:900;margin:6px 0">VS</div>${balSel(S.balB,'balEB','Jugador 2…')}</div>`;
+  if(!a||!b||a===b)return h+`<div class="card sub2" style="text-align:center">Elegí dos jugadores distintos para compararlos.</div>`;
+  const pr=prodeFilas(),ra=pr.find(r=>r.player_id===a.id)||{},rb=pr.find(r=>r.player_id===b.id)||{};
+  const f=(t,x,y,hi)=>{const wa=hi==='min'?x<y:x>y,wb=hi==='min'?y<x:y>x;return `<div style="display:flex;align-items:center;padding:7px 0;border-top:1px solid var(--bd)"><b style="flex:1;text-align:center;font-size:16px;${wa?'color:var(--ok)':''}">${x}</b><span class="sub2" style="flex:1.2;text-align:center">${t}</span><b style="flex:1;text-align:center;font-size:16px;${wb?'color:var(--ok)':''}">${y}</b></div>`};
+  h+=`<div class="card"><div style="display:flex;gap:8px;text-align:center"><div style="flex:1;cursor:pointer" onclick="balVer(${a.id})">${fotoHTML(a.p,'78px','margin:0 auto')}<div style="font-weight:900;margin-top:4px">${esc(a.p.nombre)}</div><div class="sub2">${a.p.fh} ${esc(a.p.pais)}</div></div><div style="flex:1;cursor:pointer" onclick="balVer(${b.id})">${fotoHTML(b.p,'78px','margin:0 auto')}<div style="font-weight:900;margin-top:4px">${esc(b.p.nombre)}</div><div class="sub2">${b.p.fh} ${esc(b.p.pais)}</div></div></div>
+  <div style="margin-top:10px">${f('Copa',balCopa(a)?balCopa(a).k:'—',balCopa(b)?balCopa(b).k:'—','x')}${f('Resultado final',balEtapa(a),balEtapa(b),'x')}${f('Ganados',a.g,b.g)}${f('Perdidos',a.pp,b.pp,'min')}${f('Hoyos a favor',a.hf,b.hf)}${f('Hoyos en contra',a.hc,b.hc,'min')}${f('Diferencia',a.hf-a.hc,b.hf-b.hc)}${f('Puntos de prode',ra.puntos||0,rb.puntos||0)}</div></div>`;
+  const dir=D.ms.filter(m=>(m.a_id===a.id&&m.b_id===b.id)||(m.a_id===b.id&&m.b_id===a.id));
+  h+=`<h2 class="sec">Entre ellos</h2><div class="card">${dir.length?dir.map(m=>{const sa=m.a_id===a.id?m.a_score:m.b_score,sb=m.a_id===a.id?m.b_score:m.a_score;return `<div style="text-align:center"><div class="sub2">${m.fase==='G'?'Zona '+(m.grupo||''):FASE_N[m.fase]}</div><div style="font-size:26px;font-weight:900">${sa} – ${sb}</div><div>${m.ganador_id?'Ganó '+balJ(m.ganador_id):'Empataron'}${m.def_tipo?' <span class="sub2">(definición en la cancha)</span>':''}</div></div>`}).join(''):'<span class="sub2">No se enfrentaron en este torneo.</span>'}</div>`;
+  return h}
+function balEA(v){S.balA=v||0;pintar()}function balEB(v){S.balB=v||0;pintar()}
+
+function balAlb(D){
+  let h=`<div class="sub2" style="margin:10px 14px 0">Las figuritas de los 64, ordenadas por cómo terminaron en cada copa. Tocá una para ver su torneo.</div>`;
+  COPAS.forEach(c=>{const l=D.L.filter(j=>j.copa===c.l).sort((a,b)=>(a.puesto||99)-(b.puesto||99)||(b.hf-b.hc)-(a.hf-a.hc));if(!l.length)return;
+    h+=`<h2 class="sec">${c.i} Copa ${c.k}</h2><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 12px">${l.map(j=>`<div onclick="balVer(${j.id})" style="cursor:pointer;text-align:center;position:relative">${fotoHTML(j.p,'100%')}${j.puesto&&j.puesto<=3?`<div style="position:absolute;top:2px;left:2px;font-size:16px">${MEDALLA[j.puesto]}</div>`:''}<div style="font-size:10px;font-weight:800;line-height:1.1;margin-top:2px">${esc(j.p.nombre)}</div></div>`).join('')}</div>`});
+  return h}
+
+/* tarjeta para compartir: el balance personal en imagen 1080x1920 */
+async function balPlaca(id){const D=balDatos(),j=D.J[id];if(!j)return;toast('Armando tu tarjeta…');const p=j.p,c=balCopa(j),pr=prodeFilas(),ix=pr.findIndex(r=>r.player_id===id),r=pr[ix];
+  const W=1080,H=1920,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#0b1220');g.addColorStop(.55,j.puesto===1?'#3a2a00':'#1a2a4d');g.addColorStop(1,'#0b1220');x.fillStyle=g;x.fillRect(0,0,W,H);
+  const oro=j.puesto===1?'#ffd54a':'#ffffff';x.textAlign='center';
+  const txt=(t,y,sz,col,w)=>{x.fillStyle=col;do{x.font=`${w||900} ${sz}px system-ui,-apple-system,Segoe UI,Roboto,sans-serif`;sz-=2}while(x.measureText(t).width>W-90&&sz>14);x.fillText(t,W/2,y)};
+  x.fillStyle=c?c.c:'#D7263D';x.fillRect(0,0,W,16);x.fillRect(0,H-16,W,16);
+  txt('1º MUNDIALITO MATCH PLAY ELITE 2026',100,40,'#9fb0cc',800);txt('MI BALANCE DEL TORNEO',180,70,oro);
+  const f=foto(p);
+  if(f){try{const im=new Image();im.src=f;await im.decode();const fw=520,fh=Math.round(fw*im.height/im.width),fx=(W-fw)/2,fy=240;x.save();x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=40;x.fillStyle=oro;x.fillRect(fx-8,fy-8,fw+16,fh+16);x.restore();x.drawImage(im,fx,fy,fw,fh)}catch(e){}}
+  else{x.font='260px system-ui';x.fillText(p.bandera||'🏳',W/2,560)}
+  txt(p.nombre.toUpperCase(),1010,70,'#ffffff');txt(p.pais+' · '+p.continente,1080,42,'#cfd8e6',700);
+  x.fillStyle=c?c.c:'#D7263D';const bw=820,bx=(W-bw)/2;x.beginPath();x.roundRect?x.roundRect(bx,1120,bw,100,50):x.rect(bx,1120,bw,100);x.fill();
+  txt((c?'COPA '+c.k.toUpperCase()+' · ':'')+balEtapa(j).toUpperCase(),1186,44,'#ffffff');
+  const tl=[[j.pj,'PARTIDOS'],[j.g,'GANADOS'],[j.e,'EMPATES'],[j.pp,'PERDIDOS']],cw=W/4;
+  tl.forEach((t,i)=>{x.fillStyle=oro;x.textAlign='center';x.font='900 84px system-ui,sans-serif';x.fillText(t[0],cw*i+cw/2,1360);x.fillStyle='#9fb0cc';x.font='800 26px system-ui,sans-serif';x.fillText(t[1],cw*i+cw/2,1405)});
+  txt(`${j.hf} hoyos a favor · ${j.hc} en contra (${j.hf-j.hc>0?'+':''}${j.hf-j.hc})`,1500,40,'#ffffff',800);
+  if(r&&r.puntos)txt(`Prode: ${ix+1}º puesto · ${r.puntos} puntos`,1570,38,'#cfd8e6',700);
+  txt('Cancha de Golf de Navarro · 12 y 13 de diciembre de 2026',1720,32,'#9fb0cc',600);txt('Gracias por ser parte',1790,40,'#ffffff',800);txt('FRIGURSO FOOTGOLF',1865,32,'#D7263D',900);
+  const blob=await new Promise(rs=>cv.toBlob(rs,'image/jpeg',.9)),nom='Mi_Mundialito_'+p.nombre.replace(/\s+/g,'_')+'.jpg',file=new File([blob],nom,{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Mundialito Elite 2026',text:`Mi balance del 1º Mundialito Match Play Elite 2026: ${p.nombre} (${p.pais}) · ${balEtapa(j)}`});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const u=URL.createObjectURL(blob);$('sheet').style.zIndex=600;abrirSheet(`<button class="x" onclick="cerrar()">✕</button><h3>Mi balance</h3><img src="${u}" style="width:100%;border-radius:12px;margin-top:8px"><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${u}" download="${nom}">⬇ Descargar imagen</a>`)}
+
+/* aviso de novedades: tarjeta en Torneo (grande hasta que la abren) + cartel una sola vez */
+function balHay(){try{return balDatos().ms.length>=96&&COPAS.some(c=>podio(c.l))}catch(e){return false}}
+function balCardHTML(){if(!balHay())return'';let visto=false,vs=false;try{visto=localStorage.getItem('mm_bal_nov')==='1';vs=localStorage.getItem('mm_bal_sheet')==='1'}catch(e){}
+  if(!visto&&!vs&&!balCardHTML.s&&!S.admin){balCardHTML.s=1;setTimeout(()=>{if(!$('sheet').classList.contains('hide'))return;abrirSheet(`<button class="x" onclick="cerrar()">✕</button><div style="text-align:center;padding:10px 0"><div style="font-size:50px">📊</div><h3 style="font-size:20px">Novedad: Balance del torneo</h3><div class="sub2" style="font-size:14px;margin:8px 0 14px;color:var(--tx2)">Los números, los premios, el prode, el duelo de continentes y el recorrido de cada jugador. Con tarjeta para compartir.</div><button class="btn full" style="width:100%" onclick="cerrar();go('balance')">Ver el balance</button></div>`);try{localStorage.setItem('mm_bal_sheet','1')}catch(e){}},1200)}
+  return `<div onclick="go('balance')" style="margin:12px;border-radius:16px;padding:${visto?'12px 16px':'16px'};background:linear-gradient(135deg,#7a1020,#D7263D 60%,#ff7a8a);color:#fff;cursor:pointer;box-shadow:0 6px 22px rgba(215,38,61,.35)"><div style="font-size:12px;letter-spacing:.14em;font-weight:900;opacity:.9">${visto?'':'🆕 NOVEDAD · '}BALANCE DEL TORNEO</div><div style="font-size:${visto?'15':'19'}px;font-weight:900;margin:3px 0 ${visto?'0':'4px'}">📊 Números, premios, prode y tu recorrido</div>${visto?'':'<div style="font-size:12px;opacity:.95">Mirá cómo te fue y compartí tu tarjeta ›</div>'}</div>`}
+
 function vMas(){
   const yo=S.ses&&S.ses.id&&S.by[S.ses.id];
   let h=`<div class="card">${yo?`<div class="row"><span style="font-size:40px">${yo.fh}</span><div><b style="font-size:17px">${esc(yo.nombre)}</b><div class="sub2">${esc(yo.pais)} · ${esc(yo.continente)}${yo.grupo?' · Grupo '+yo.grupo:''}</div></div></div>`:'<b>'+(S.admin?'Estás como organización':'Estás mirando como espectador')+'</b>'}<div class="row" style="margin-top:12px"><button class="btn gris sm" onclick="salir()">${yo?'Cerrar sesión':'Entrar con mi nombre'}</button><button class="btn gris sm" onclick="compartir()">Compartir la app</button></div></div>`;
   h+=`<button class="btn full" style="margin:4px 12px 0;width:calc(100% - 24px);background:linear-gradient(135deg,#c99a1a,#ffe27a);color:#1b1300" onclick="go('campeones')">🏆 Salón de Campeones</button>`;
+  if(balHay())h+=`<button class="btn full" style="margin:8px 12px 0;width:calc(100% - 24px)" onclick="go('balance')">📊 Balance del torneo</button>`;
   h+=`<h2 class="sec">Participantes por continente</h2>`+['Europa','América','África','Asia','Oceanía'].map(c=>{const l=S.players.filter(p=>p.continente===c);return `<details class="card"><summary style="font-weight:800;cursor:pointer">${c} <span class="sub2">· ${l.length}</span></summary><div class="list" style="margin-top:8px">${l.map(p=>`<div class="it"><span class="fl">${p.fh}</span><div class="g"><b>${esc(p.nombre)}</b><span>${esc(p.pais)}${p.grupo?' · Grupo '+p.grupo:''}</span></div></div>`).join('')}</div></details>`}).join('');
   h+=`<h2 class="sec">Reglamento</h2><div class="card sub2" style="color:var(--tx)"><b>Sede:</b> Cancha de Golf de Navarro.<br><b>Sorteo:</b> viernes 27 de noviembre, se transmite en vivo por YouTube | FootGolf Elite. Apenas termina, la organización carga las 16 zonas en la app.<br><br><b>Formato:</b> 64 jugadores en 16 zonas (A a P) de 4, todos contra todos en 3 fechas, partidos a 9 hoyos, sábado 12 y domingo 13 de diciembre. Victoria 3 pts, empate 1, derrota 0.<br><br><b>Copas:</b> según la posición en la zona: 1º Copa Diamante, 2º Oro, 3º Plata, 4º Bronce. Cada copa es de eliminación directa entre 16 (octavos, cuartos, semis, final y 3er puesto). <b>Si en una copa empatan, se desempata</b> (penalty putt, hoyo extra, mejor de los últimos 3 hoyos u otra forma que decida la organización) y el ganador pasa de ronda. Los octavos son el cuadro oficial, igual en las 4 copas: A vs I, E vs M, B vs J, F vs N, C vs K, G vs O, D vs L y H vs P (según la letra de la zona de cada jugador). <b>5º y 6º se juegan:</b> los 4 perdedores de cuartos juegan 2 semis por el 5º (perdedor cuarto 1 vs cuarto 2, cuarto 3 vs cuarto 4) y los 2 ganadores juegan la final: el ganador sale 5º y el perdedor 6º.<br><br><b>Desempate:</b> 1º diferencia de hoyos, 2º enfrentamiento directo, 3º penalty putt a 3 hoyos.<br><br>${bloq()?"<b>Resultados:</b> los carga la organización al terminar cada partido.":"<b>Resultados:</b> cada jugador carga el resultado de su partido y el rival lo confirma. Si hay desacuerdo, resuelve la organización."}<br><br><b>Prode (pronósticos):</b> es gratuito y <b>solo de la fase de grupos</b> (96 partidos). Poné el marcador que creés (ej. 3 a 1); el ganador sale del marcador. <b>Cierra el viernes 11/12 a las 23:59 hs</b>: después no se puede cargar ni cambiar nada y los pronósticos de todos se pueden ver. Marcador exacto: 3 puntos · ganador (o empate) acertado: 1 punto. Si hay empate, gana el que tuvo más aciertos y, si siguen iguales, se sortea. El ganador se lleva una pelota.</div>`;
   h+=`<h2 class="sec">Organización</h2><div class="card">${S.admin?adminHTML():'<button class="btn sec full" onclick="adminLogin()">🔐 Entrar como organización</button>'}</div>`;
